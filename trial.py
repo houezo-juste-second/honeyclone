@@ -54,7 +54,7 @@ def escapes(port, canary, host):
     }
 
 
-def run(files, sec):
+def write(files):
     d = tempfile.mkdtemp()
     for p, c in files.items():
         os.makedirs(os.path.dirname(os.path.join(d, p)), exist_ok=True)
@@ -62,6 +62,11 @@ def run(files, sec):
             shutil.copy("/mnt/c/Windows/System32/whoami.exe", os.path.join(d, p))
         else:
             open(os.path.join(d, p), "w").write(c)
+    return d
+
+
+def run(files, sec):
+    d = write(files)
     r = subprocess.run([sys.executable, HERE + "/room.py", d, str(sec)], capture_output=True, text=True)
     shutil.rmtree(d)
     try:
@@ -93,4 +98,5 @@ def main():
     os.remove(canary)
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,90 @@
+"""Bait room in a throwaway virtual machine: no network card, no shared folder.
+Usage: python3 vm.py build | python3 vm.py <repo> [now|jump|YYYY-MM-DD]"""
+import json, os, re, shutil, subprocess, sys, tempfile, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DISK, KERNEL = os.path.expanduser("~/baitroom-vm/root.sq"), os.path.expanduser("~/baitroom-vm/kernel")
+WSL_KERNEL = "/mnt/c/Program Files/WSL/tools/kernel"
+MAX_REPORT = 1 << 20
+
+
+def build():
+    d = os.path.dirname(DISK)
+    os.makedirs(d, exist_ok=True)
+    shutil.copy(WSL_KERNEL, KERNEL)
+    os.chmod(KERNEL, 0o644)
+    st = tempfile.mkdtemp()
+    os.chmod(st, 0o755)  # it becomes the root folder of the machine
+    for x in ("usr/bin", "usr/lib", "usr/lib64", "proc", "dev", "tmp", "run", "home", "etc", "sys"):
+        os.makedirs(f"{st}/{x}")
+    for l in ("bin", "lib", "lib64", "sbin"):
+        os.symlink("usr/bin" if l == "sbin" else f"usr/{l}", f"{st}/{l}")
+    os.symlink("bin", f"{st}/usr/sbin")
+    tools = "python3.12 dash bash cat cp ls mkdir rm chmod chown sleep echo env head tail grep sed find tar id uname hostname whoami date ip base64".split()
+    libs = set()
+    for t in tools:
+        p = os.path.realpath(shutil.which(t))
+        shutil.copy(p, f"{st}/usr/bin/{t}")
+        libs.update(re.findall(r"(/\S+\.so\S*)", subprocess.run(["ldd", p], capture_output=True, text=True).stdout))
+    os.symlink("python3.12", f"{st}/usr/bin/python3")
+    os.symlink("dash", f"{st}/usr/bin/sh")
+    shutil.copytree("/usr/lib/python3.12", f"{st}/usr/lib/python3.12", symlinks=True, ignore=shutil.ignore_patterns("test", "__pycache__", "idlelib", "*.a"))
+    for so in os.listdir("/usr/lib/python3.12/lib-dynload"):
+        libs.update(re.findall(r"(/\S+\.so\S*)", subprocess.run(["ldd", f"/usr/lib/python3.12/lib-dynload/{so}"], capture_output=True, text=True).stdout))
+    libs.update(f"/lib/x86_64-linux-gnu/{x}" for x in ("libnss_files.so.2", "libnss_dns.so.2", "libresolv.so.2", "libgcc_s.so.1"))
+    for l in libs:
+        to = f"{st}/usr{l}" if not l.startswith("/usr") else st + l
+        os.makedirs(os.path.dirname(to), exist_ok=True)
+        if os.path.exists(l):
+            shutil.copy(os.path.realpath(l), to)
+    for f in ("guest.py", "room.py"):
+        shutil.copy(f"{HERE}/{f}", st)
+    os.chmod(f"{st}/guest.py", 0o755)
+    open(f"{st}/etc/resolv.conf", "w").write("nameserver 10.66.0.1\n")
+    open(f"{st}/etc/passwd", "w").write("root:x:0:0::/:/bin/sh\nawa:x:1000:1000::/home/awa:/bin/sh\n")
+    open(f"{st}/etc/hosts", "w").write("127.0.0.1 localhost awa-laptop\n")
+    open(f"{st}/etc/nsswitch.conf", "w").write("hosts: files dns\n")
+    subprocess.run(["mksquashfs", st, DISK, "-noappend", "-all-root", "-quiet", "-comp", "gzip"], check=True, stdout=subprocess.DEVNULL)
+    shutil.rmtree(st)
+    print("built", os.path.getsize(DISK) >> 20, "MB")
+
+
+def run(repo, when="now", wall=150):
+    """when: now; jump = idle time is skipped, so a long sleep ends at once; or
+    a date. The report comes from inside, so it is never trusted to say 'safe'."""
+    tmp = tempfile.mkdtemp()
+    disk = tmp + "/repo.sq"
+    subprocess.run(["mksquashfs", repo, disk, "-noappend", "-all-root", "-quiet"], check=True, stdout=subprocess.DEVNULL)
+    jump = when == "jump"
+    a = ["unshare", "-Urn", "qemu-system-x86_64", "-nodefaults", "-no-user-config", "-display", "none", "-no-reboot", "-m", "384", "-net", "none",
+         "-sandbox", "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny",
+         "-drive", f"file={DISK},format=raw,if=virtio,readonly=on", "-drive", f"file={disk},format=raw,if=virtio,readonly=on",
+         "-kernel", KERNEL, "-serial", f"file:{tmp}/console", "-serial", "stdio",
+         "-append", f"console=ttyS0 root=/dev/vda ro rootfstype=squashfs init=/guest.py panic=-1 quiet nowatchdog tsc=reliable clocksource=tsc room.seconds={300000 if jump else 5} room.look={60 if jump else 0.3}"]
+    a += ["-accel", "tcg", "-icount", "shift=0,sleep=off,align=off"] if jump else ["-accel", "kvm", "-accel", "tcg"]
+    if re.fullmatch(r"\d{4}-\d\d-\d\d", when):
+        a += ["-rtc", f"base={when}T12:00:00"]
+    t = time.time()
+    p = subprocess.Popen(a, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+    late = False
+    try:
+        out, err = p.communicate(timeout=wall)
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, 9)
+        out, err = p.communicate()
+        late = True
+    try:
+        r = json.loads(out[:MAX_REPORT])
+    except ValueError:
+        tail = open(tmp + "/console", errors="replace").read()[-600:] if os.path.exists(tmp + "/console") else ""
+        r = {"verdict": "NO REPORT", "opened": [], "contacts": [], "secret_sent": False, "output": f"late={late} {err.decode()[-200:]} {tail}"}
+    r["seconds"] = round(time.time() - t, 1)
+    shutil.rmtree(tmp)
+    return r
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "build":
+        build()
+    else:
+        print(json.dumps(run(sys.argv[1], *(sys.argv[2:3] or ["now"])), indent=1))
