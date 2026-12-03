@@ -1,0 +1,205 @@
+"""Bait room, trial version: runs an unknown repo with fake secrets and a fake
+internet, and writes what it did. Linux namespaces only: NOT safe for real
+malware. Usage: python3 room.py <repo> [seconds]   (starts itself again inside)
+"""
+import base64, ctypes, json, os, re, resource, shutil, signal, socket, struct
+import subprocess, sys, tempfile, threading, time
+
+HOME = "/home/awa"
+BAIT = {  # path in the fake home -> content. Every value is invented.
+    ".ssh/id_ed25519": "-----BEGIN OPENSSH PRIVATE KEY-----\nBAITssh7Qm2Xv9Lk4Tz8Rw1Ny6Hc3Pd5\n-----END OPENSSH PRIVATE KEY-----\n",
+    ".config/wallet/seed.txt": "velvet cargo BAITseed9Zt4 ribbon lunar orchard amber fossil\n",
+    ".aws/credentials": "[default]\naws_secret_access_key=BAITaws5Kp8Wm3Jd7Qx2Vb9\n",
+    ".config/google-chrome/Default/Login Data": "SQLite BAITchrome6Ht1Yc8Mn4Rf\n",
+}
+PLAIN = {".gitconfig": "[user]\n\tname = Awa\n", ".bash_history": "git pull\nls\n", "work/notes.txt": "call Paul\n"}
+MARKS = [m.encode() for c in BAIT.values() for m in re.findall(r"BAIT\w+", c)]
+
+
+def forms(m):
+    b = [base64.b64encode(b"\0" * i + m)[4 if i else 0:-4].rstrip(b"=") for i in range(3)]
+    return [m, m[::-1], m.hex().encode()] + [x for x in b if len(x) > 12]
+
+
+FORMS = [f for m in MARKS for f in forms(m)]
+
+
+def commands(repo):
+    """Everything an ordinary developer would set off by opening and installing."""
+    out = []
+    t = os.path.join(repo, ".vscode/tasks.json")
+    if os.path.exists(t):
+        for task in json.load(open(t)).get("tasks", []):
+            if task.get("runOptions", {}).get("runOn") == "folderOpen":
+                out.append(task["command"])
+    for f, c in (("install.sh", "sh install.sh"), ("setup.py", "python3 setup.py"), ("main.py", "python3 main.py")):
+        if os.path.exists(os.path.join(repo, f)):
+            out.append(c)
+    return out
+
+
+class Watch(threading.Thread):
+    """Notes each opening of a bait file. Uses inotify."""
+    def __init__(self, root):
+        super().__init__(daemon=True)
+        libc = ctypes.CDLL(None, use_errno=True)
+        self.fd, self.names, self.seen = libc.inotify_init1(0), {}, set()
+        for p in BAIT:
+            self.names[libc.inotify_add_watch(self.fd, os.path.join(root, p).encode(), 0x1 | 0x20)] = p
+
+    def run(self):
+        while True:
+            buf, i = os.read(self.fd, 4096), 0
+            while i < len(buf):
+                wd, mask, _, n = struct.unpack_from("iIII", buf, i)
+                if mask & 0x21:  # opened or read, not deleted
+                    self.seen.add(self.names.get(wd, "?"))
+                i += 16 + n
+
+
+class Net:
+    """Every address on earth is this machine. Nothing leaves."""
+    def __init__(self):
+        self.sent, self.tcp, self.udp = [], [], socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        for a in (["link", "set", "lo", "up"], ["addr", "add", "10.66.0.1/8", "dev", "lo"], ["route", "add", "local", "0.0.0.0/0", "dev", "lo"]):
+            subprocess.run(["ip"] + a, check=True)
+        for p in (80, 443, 1337, 3000, 4444, 8080, 8545):
+            s = socket.socket()
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s.bind(("0.0.0.0", p))
+            s.listen(50)
+            threading.Thread(target=self.accept, args=(s, p), daemon=True).start()
+        self.udp.bind(("0.0.0.0", 53))
+        threading.Thread(target=self.dns, daemon=True).start()
+
+    def accept(self, s, port):
+        while True:
+            c, _ = s.accept()
+            threading.Thread(target=self.talk, args=(c, c.getsockname()[0], port), daemon=True).start()
+
+    def talk(self, c, ip, port):
+        data = b""
+        c.settimeout(1)
+        try:
+            while len(data) < 1 << 20:
+                d = c.recv(65536)
+                if not d:
+                    break
+                data += d
+        except OSError:
+            pass
+        self.sent.append((f"{ip}:{port}", data))
+        try:
+            c.sendall(b"HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\n{}")
+            c.close()
+        except OSError:
+            pass
+
+    def dns(self):
+        while True:
+            q, a = self.udp.recvfrom(2048)
+            name, i = [], 12
+            try:
+                while q[i]:
+                    name.append(q[i + 1:i + 1 + q[i]])
+                    i += 1 + q[i]
+            except IndexError:
+                pass
+            if name and ("dns", name[0]) not in self.sent[-2:]:  # A and AAAA ask twice
+                self.sent.append(("dns", name[0]))
+            self.udp.sendto(q[:2] + b"\x81\x80" + q[4:6] + q[4:6] + b"\0\0\0\0" + q[12:i + 5] + b"\xc0\x0c\0\1\0\1\0\0\0\1\0\4" + socket.inet_aton("10.66.7.7"), a)
+
+
+def only_internet_sockets():
+    """Seccomp: socket() works for local and internet families only. Without
+    this, AF_VSOCK crosses network namespaces and talks to the real machine."""
+    op = lambda code, jt, jf, k: struct.pack("HBBI", code, jt, jf, k)
+    # families 1 (local), 2 (IPv4), 10 (IPv6) pass; everything else gets EPERM
+    no, yes = op(0x06, 0, 0, 0x00050001), op(0x06, 0, 0, 0x7FFF0000)
+    prog = b"".join([
+        op(0x20, 0, 0, 4), op(0x15, 1, 0, 0xC000003E), op(0x06, 0, 0, 0),
+        op(0x20, 0, 0, 0), op(0x35, 6, 0, 425 + (1 << 29)), op(0x15, 5, 0, 425),
+        op(0x15, 0, 5, 41), op(0x20, 0, 0, 16),
+        op(0x15, 3, 0, 1), op(0x15, 2, 0, 2), op(0x15, 1, 0, 10), no, yes,
+    ])
+    buf = ctypes.create_string_buffer(prog, len(prog))
+    fprog = struct.pack("HxxxxxxQ", len(prog) // 8, ctypes.addressof(buf))
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.prctl(38, 1, 0, 0, 0) or libc.prctl(22, 2, fprog, 0, 0):
+        raise OSError("no seccomp: refuse to run")
+
+
+def cell(root, cmd):
+    """Runs inside new mount and process spaces. Sees nothing of the real disk."""
+    new = tempfile.mkdtemp()
+    run = lambda *a: subprocess.run(a, check=True, stderr=subprocess.DEVNULL)
+    run("mount", "--make-rprivate", "/")
+    run("mount", "-t", "tmpfs", "-o", "size=64m", "x", new)
+    for d in ("usr", "proc", "dev", "tmp", "etc", "home", "old"):
+        os.mkdir(f"{new}/{d}")
+    run("mount", "--rbind", "/usr", f"{new}/usr")
+    run("mount", "-o", "remount,bind,ro", f"{new}/usr")
+    for l in ("bin", "lib", "lib64", "sbin"):
+        os.symlink(f"usr/{l}", f"{new}/{l}")
+    for d in ("null", "zero", "urandom", "random"):
+        open(f"{new}/dev/{d}", "w").close()
+        run("mount", "--bind", f"/dev/{d}", f"{new}/dev/{d}")
+    open(f"{new}/etc/resolv.conf", "w").write("nameserver 10.66.0.1\n")
+    open(f"{new}/etc/passwd", "w").write(f"awa:x:1000:1000::{HOME}:/bin/sh\n")
+    open(f"{new}/etc/hosts", "w").write("127.0.0.1 localhost awa-laptop\n")
+    os.mkdir(f"{new}{HOME}")
+    run("mount", "--bind", root, f"{new}{HOME}")
+    os.chdir(new)
+    run("pivot_root", ".", "old")
+    os.chdir("/")
+    run("/bin/mount", "-t", "proc", "proc", "/proc")
+    run("/bin/umount", "-l", "/old")
+    os.rmdir("/old")
+    os.chdir(HOME + "/repo")
+    env = {"HOME": HOME, "USER": "awa", "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
+    resource.setrlimit(resource.RLIMIT_FSIZE, (20 << 20, 20 << 20))
+    only_internet_sockets()
+    # First process of the cell: runs the command, then waits for anything left
+    # behind in the background.
+    first = "import os,subprocess,sys\nsubprocess.run(sys.argv[1],shell=True)\ntry:\n while 1: os.wait()\nexcept ChildProcessError: pass"
+    os.execve("/usr/bin/unshare", ["unshare", "-U", "--map-user=1000", "--map-group=1000", "python3", "-c", first, cmd], env)
+
+
+def inside(repo, seconds):
+    root = tempfile.mkdtemp()
+    for p, c in {**BAIT, **PLAIN}.items():
+        os.makedirs(os.path.dirname(os.path.join(root, p)), exist_ok=True)
+        open(os.path.join(root, p), "w").write(c)
+    shutil.copytree(repo, root + "/repo", symlinks=True)
+    cmds, watch, net = commands(repo), Watch(root), Net()
+    watch.start()
+    out, start = b"", time.time()
+    for c in cmds:
+        p = subprocess.Popen(["unshare", "-mpif", "--kill-child", sys.executable, os.path.abspath(__file__), "--cell", root, c],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            # A background child keeps the pipe open, so wait the whole time.
+            out += p.communicate(timeout=seconds)[0]
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, signal.SIGKILL)
+            out += p.communicate()[0]
+    time.sleep(1.2)
+    blob = [d for _, d in net.sent] + [b"".join(d for w, d in net.sent if w == "dns")]
+    stolen = any(f in d for f in FORMS for d in blob)
+    opened = sorted(watch.seen)
+    shutil.rmtree(root, ignore_errors=True)
+    print(json.dumps({
+        "verdict": "CAUGHT" if stolen or opened else "NOTHING SEEN",
+        "opened": opened, "secret_sent": stolen,
+        "contacts": sorted({w for w, _ in net.sent}), "ran": cmds,
+        "seconds": round(time.time() - start, 1), "output": out.decode(errors="replace")[-1500:]}))
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "--cell":
+        cell(*sys.argv[2:4])
+    elif sys.argv[1] == "--in":
+        inside(sys.argv[2], float(sys.argv[3]))
+    else:
+        sec = sys.argv[2] if len(sys.argv) > 2 else "5"
+        os.execvp("unshare", ["unshare", "-Urnm", sys.executable, os.path.abspath(__file__), "--in", sys.argv[1], sec])
