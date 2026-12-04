@@ -2,6 +2,10 @@
 
     python3 baitroom.py https://github.com/name/project
     python3 baitroom.py ./some/folder
+    python3 baitroom.py --private https://github.com/me/secret-project
+
+Any public git link works (GitHub, GitLab, Codeberg...). --private lets git
+use the access already set up on this computer, for the download only.
 
 Shows each step as it ends, and the first verdict as soon as one machine has
 finished. Nothing from the project runs on this computer.
@@ -15,7 +19,7 @@ SAY = {"CAUGHT": "CAUGHT: this code touched or sent a fake secret.",
        "NOT TESTED": "NOT TESTED: some of the project could not be run, so we say nothing."}
 
 
-def main(source):
+def main(source, private=False):
     start = time.time()
     print(f"Testing {source}", flush=True)
 
@@ -29,7 +33,7 @@ def main(source):
         else:
             print(f"[{t:3}s] machine {WORDS.get(name, name):30} {r['verdict']}" + (f"  ({', '.join(r['opened'])})" if r.get("opened") else ""), flush=True)
 
-    r = vm.scan(source, on_pass=step)
+    r = vm.scan(source, on_pass=step, private=private)
     print()
     print(SAY.get(r["verdict"], r["verdict"]))
     if r.get("why"):
@@ -43,7 +47,10 @@ def main(source):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    args = sys.argv[1:]
+    private = "--private" in args
+    args = [a for a in args if a != "--private"]
+    if len(args) != 1:
         print(__doc__)
         sys.exit(1)
-    sys.exit(main(sys.argv[1]))
+    sys.exit(main(args[0], private))

@@ -56,20 +56,50 @@ def add(tar, name, data, mode=0o644, link=None):
         tar.addfile(i, io.BytesIO(data))
 
 
-def from_git(url, tar_path):
-    """GitHub link -> tar with every file, and the exact fingerprint."""
-    m = re.fullmatch(r"https://github\.com/([\w.-]{1,40})/([\w.-]{1,100}?)(?:\.git)?/?(?:/tree/([\w.-]{1,100}))?", url)
-    if not m:
-        raise Refused("give a link like https://github.com/name/project")
+def where(url):
+    """A link -> (address to fetch, version or None). Any public git host over
+    https; GitHub, GitLab and Codeberg page links are understood too. With
+    private access, git@host:name/project.git (SSH keys) is accepted."""
+    m = re.fullmatch(r"https://(github\.com|codeberg\.org|gitea\.com)/([\w.-]{1,60})/([\w.-]{1,100}?)(?:\.git)?/?(?:/(?:tree|src/branch)/([\w./-]{1,100}))?", url)
+    if m:
+        return f"https://{m[1]}/{m[2]}/{m[3]}.git", m[4]
+    m = re.fullmatch(r"https://gitlab\.com/([\w./-]{1,200}?)(?:\.git)?/?(?:/-/tree/([\w./-]{1,100}))?", url)
+    if m:
+        return f"https://gitlab.com/{m[1]}.git", m[2]
+    m = re.fullmatch(r"(https://[a-z0-9.-]{1,100}\.[a-z]{2,20}/[\w./~-]{1,200}?)(?:#([\w./-]{1,100}))?", url)
+    if m and not re.match(r"https://(localhost|[\d.]+|[^/]*\.(local|internal|lan))[/:]", m[1]):
+        return m[1], m[2]
+    m = re.fullmatch(r"(git@[a-z0-9.-]{1,100}:[\w./-]{1,200}?\.git)(?:#([\w./-]{1,100}))?", url)
+    if m:
+        return m[1], m[2]
+    raise Refused("give a git link like https://github.com/name/project or https://gitlab.com/name/project")
+
+
+def from_git(url, tar_path, private=False):
+    """Git link -> tar with every file, and the exact fingerprint.
+
+    private=True lets git use the access already set up on this computer
+    (credential helper or SSH keys), for the download only: the password or
+    token never enters the throwaway machine, and Baitroom never reads it."""
+    address, ref = where(url)
+    if ref and (ref.startswith("-") or ".." in ref):
+        raise Refused("wrong version name")
+    if address.startswith("git@") and not private:
+        raise Refused("an SSH link needs private access: add --private")
     d = tempfile.mkdtemp()
+    if private:
+        cmd = ["git", "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.ssh.allow=always", "-c", "fetch.fsckObjects=true"]
+        env = {k: v for k, v in os.environ.items() if k in ("HOME", "SSH_AUTH_SOCK", "PATH", "XDG_CONFIG_HOME", "GIT_SSH_COMMAND")} | {"GIT_TERMINAL_PROMPT": "0", "LANG": "C.UTF-8"}
+    else:
+        cmd, env = GIT, ENV
     try:
         def git(*a, **k):
-            return subprocess.run(GIT + ["-C", d] + list(a), check=True, capture_output=True, env=ENV, timeout=180, **k).stdout
+            return subprocess.run(cmd + ["-C", d] + list(a), check=True, capture_output=True, env=env, timeout=180, **k).stdout
         git("init", "-q", "--bare")
         try:
-            git("fetch", "-q", "--depth", "1", "--no-tags", "--no-recurse-submodules", f"https://github.com/{m[1]}/{m[2]}.git", m[3] or "HEAD")
+            git("fetch", "-q", "--depth", "1", "--no-tags", "--no-recurse-submodules", address, ref or "HEAD")
         except subprocess.SubprocessError:
-            raise Refused("this project cannot be downloaded")
+            raise Refused("this project cannot be downloaded" + ("" if private else " (private? clone it yourself, or add --private)"))
         tree = git("rev-parse", "FETCH_HEAD^{tree}").decode().strip()
         commit = git("rev-parse", "FETCH_HEAD").decode().strip()
         # Not "git archive": a project can hide files from it.
@@ -194,10 +224,10 @@ def packages(tar_path, out):
     return places, notes, sorted(set(missing))[:10]
 
 
-def bring(source, out):
-    """source: GitHub link or folder. Fills the folder `out` for the machine."""
+def bring(source, out, private=False):
+    """source: git link or folder. Fills the folder `out` for the machine."""
     tar = out + "/repo.tar"
-    info = from_git(source, tar) if source.startswith("https://") else from_folder(source, tar)
+    info = from_git(source, tar, private) if re.match(r"(https://|git@)", source) else from_folder(source, tar)
     places, notes, missing = packages(tar, out)
     json.dump(places, open(out + "/places.json", "w"))
     import pyfetch

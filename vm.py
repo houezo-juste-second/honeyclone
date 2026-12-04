@@ -91,14 +91,14 @@ def machines():
     return max(1, min(4, int(os.environ.get("BR_MACHINES", "1"))))
 
 
-def scan(source, on_pass=None):
+def scan(source, on_pass=None, private=False):
     """Brings the code once, then tests it in several machines, at several
     dates. on_pass(name, result) is called as soon as each machine ends, so a
     page can show "caught" after the first one, without waiting for all."""
     t = time.time()
     out, disk, runs = tempfile.mkdtemp(), None, {}
     try:
-        info = fetch.bring(source, out)
+        info = fetch.bring(source, out, private)
         disk = pack(out)
         if on_pass:
             on_pass("fetched", {"seconds": round(time.time() - t, 1), **info})
