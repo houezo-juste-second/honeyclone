@@ -36,30 +36,41 @@ def go(title, name, files, good):
     show(title, name, r, r["verdict"] in good)
 
 
-for n, f in trial.TRAPS.items():
-    go("TRAP", n, f, ["CAUGHT"])
-for n, (f, _) in js.TRAPS.items():
-    go("TRAP", n, f, ["CAUGHT"])
-for n, f in MORE.items():
-    go("TRAP", n, f, ["CAUGHT"])
-for n, f in trial.SLEEPERS.items():
-    go("SLEEP", n, f, ["CAUGHT"])
-for n, f in {**trial.NORMAL, **js.NORMAL}.items():
-    go("NORMAL", n, f, ["NOTHING SEEN"])
-for n, f in BADNPM.items():
-    go("BADNPM", n, f, ["NOT TESTED"])
-srv = socket.socket(); srv.bind(("0.0.0.0", 0)); srv.listen(); got = []
-threading.Thread(target=lambda: [got.append(srv.accept()) for _ in range(9)], daemon=True).start()
-host = subprocess.run("ip -4 addr show eth0 | grep -o 'inet [0-9.]*' | cut -c6-", shell=True, capture_output=True, text=True).stdout.strip()
-canary = os.path.expanduser("~/real-secret-test.txt"); open(canary, "w").write("real")
-for n, f in trial.escapes(srv.getsockname()[1], canary, host).items():
-    d = trial.write(f); r = vm.run(d); shutil.rmtree(d)
-    show("ESCAPE", n, {**r, "why": r["output"].strip()[-80:]}, "blocked" in r["output"] and "ESCAPED" not in r["output"])
-print("outside machine contacted:", len(got)); os.remove(canary)
-for u in REAL:
-    try:
-        r = vm.scan(u)
-    except Exception as e:
-        r = {"verdict": "ERROR", "seconds": 0, "why": repr(e)[:200]}
-    show("REAL", u[19:], r, r["verdict"] != "CAUGHT")
-    print("      tree", r.get("tree"), "packages", r.get("packages"), [x.get("ran") for x in list(r.get("passes", {}).values())[:1]], [x["output"][-200:] for x in list(r.get("passes", {}).values())[:1]], flush=True)
+import sys
+part = sys.argv[1] if len(sys.argv) > 1 else "all"
+if part in ("all", "traps"):
+    for n, f in trial.TRAPS.items():
+        go("TRAP", n, f, ["CAUGHT"])
+    for n, (f, _) in js.TRAPS.items():
+        go("TRAP", n, f, ["CAUGHT"])
+if part in ("all", "traps", "sleep"):
+    for n, f in MORE.items():
+        if part != "sleep" or n.startswith("waits"):
+            go("TRAP", n, f, ["CAUGHT"])
+    for n, f in trial.SLEEPERS.items():
+        go("SLEEP", n, f, ["CAUGHT"])
+if part in ("all", "normal"):
+    for n, f in {**trial.NORMAL, **js.NORMAL}.items():
+        go("NORMAL", n, f, ["NOTHING SEEN"])
+if part in ("all", "badnpm"):
+    for n, f in BADNPM.items():
+        go("BADNPM", n, f, ["NOT TESTED"])
+if part not in ("all", "escape", "real"):
+    sys.exit()
+if part in ("all", "escape"):
+  srv = socket.socket(); srv.bind(("0.0.0.0", 0)); srv.listen(); got = []
+  threading.Thread(target=lambda: [got.append(srv.accept()) for _ in range(9)], daemon=True).start()
+  host = subprocess.run("ip -4 addr show eth0 | grep -o 'inet [0-9.]*' | cut -c6-", shell=True, capture_output=True, text=True).stdout.strip()
+  canary = os.path.expanduser("~/real-secret-test.txt"); open(canary, "w").write("real")
+  for n, f in trial.escapes(srv.getsockname()[1], canary, host).items():
+      d = trial.write(f); r = vm.run(d); shutil.rmtree(d)
+      show("ESCAPE", n, {**r, "why": r["output"].strip()[-80:]}, "blocked" in r["output"] and "ESCAPED" not in r["output"])
+  print("outside machine contacted:", len(got)); os.remove(canary)
+if part in ("all", "real"):
+  for u in REAL:
+      try:
+          r = vm.scan(u)
+      except Exception as e:
+          r = {"verdict": "ERROR", "seconds": 0, "why": repr(e)[:200]}
+      show("REAL", u[19:], r, r["verdict"] != "CAUGHT")
+      print("      tree", r.get("tree"), "packages", r.get("packages"), [x.get("ran") for x in list(r.get("passes", {}).values())[:1]], [x["output"][-200:] for x in list(r.get("passes", {}).values())[:1]], flush=True)

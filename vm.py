@@ -30,6 +30,11 @@ def build():
         libs.update(re.findall(r"(/\S+\.so\S*)", subprocess.run(["ldd", p], capture_output=True, text=True).stdout))
     node = os.path.expanduser("~/.nvm/versions/node/v20.20.2/bin/node")
     shutil.copy(node, f"{st}/usr/bin/node")
+    # npm itself, for projects whose scripts call "npm run ..."
+    shutil.copytree(os.path.dirname(node) + "/../lib/node_modules/npm", f"{st}/usr/lib/node_modules/npm", symlinks=True)
+    for name, cli in (("npm", "npm-cli.js"), ("npx", "npx-cli.js")):
+        open(f"{st}/usr/bin/{name}", "w").write("#!/bin/sh\nexec /usr/bin/node /usr/lib/node_modules/npm/bin/" + cli + ' --offline "$@"\n')
+        os.chmod(f"{st}/usr/bin/{name}", 0o755)
     libs.update(re.findall(r"(/\S+\.so\S*)", subprocess.run(["ldd", node], capture_output=True, text=True).stdout))
     shutil.copy(f"{HERE}/clock.cjs", f"{st}/usr/lib/clock.cjs")
     os.symlink("python3.12", f"{st}/usr/bin/python3")
@@ -85,7 +90,7 @@ def scan(source):
     out = tempfile.mkdtemp()
     try:
         info = fetch.bring(source, out)
-        with ThreadPoolExecutor(2) as ex:
+        with ThreadPoolExecutor(int(os.environ.get("BR_MACHINES", "2"))) as ex:
             runs = {}
             for group in (PASSES[:2], PASSES[2:]):
                 runs.update(zip(group, ex.map(lambda w: boot(out, w, 170), group)))
@@ -118,7 +123,7 @@ def boot(folder, when="now", wall=150):
          "-sandbox", "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny",
          "-drive", f"file={DISK},format=raw,if=virtio,readonly=on", "-drive", f"file={disk},format=raw,if=virtio,readonly=on",
          "-kernel", KERNEL, "-serial", f"file:{tmp}/console", "-serial", "stdio",
-         "-append", f"console=ttyS0 root=/dev/vda ro rootfstype=squashfs init=/guest.py panic=-1 quiet nowatchdog tsc=reliable clocksource=tsc room.skip={int(when == "skip")} room.all={300000 if jump else 130} room.seconds={300000 if jump else 25} room.look={600 if jump else 0.3}"]
+         "-append", f"console=ttyS0 root=/dev/vda ro rootfstype=squashfs init=/guest.py panic=-1 quiet nowatchdog tsc=reliable clocksource=tsc room.skip={int(when == "skip" or bool(re.fullmatch(r"\d{4}-\d\d-\d\d", when)))} room.all={300000 if jump else 130} room.seconds={300000 if jump else 25} room.look={600 if jump else 0.3}"]
     a += ["-accel", "tcg", "-icount", "shift=0,sleep=off,align=off"] if jump else ["-accel", "kvm", "-accel", "tcg"]
     if re.fullmatch(r"\d{4}-\d\d-\d\d", when):
         a += ["-rtc", f"base={when}T12:00:00"]
