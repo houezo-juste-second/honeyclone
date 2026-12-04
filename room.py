@@ -32,6 +32,10 @@ def commands(repo):
         for task in json.load(open(t)).get("tasks", []):
             if task.get("runOptions", {}).get("runOn") == "folderOpen":
                 out.append(task["command"])
+    t = os.path.join(repo, "package.json")
+    if os.path.exists(t):  # what "npm install" then "npm start" would run
+        scripts = json.load(open(t)).get("scripts", {})
+        out += [scripts[k] for k in ("preinstall", "install", "postinstall", "prepare", "prestart", "start", "dev", "test") if k in scripts]
     for f, c in (("install.sh", "sh install.sh"), ("setup.py", "python3 setup.py"), ("main.py", "python3 main.py")):
         if os.path.exists(os.path.join(repo, f)):
             out.append(c)

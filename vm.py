@@ -26,6 +26,10 @@ def build():
         p = os.path.realpath(shutil.which(t))
         shutil.copy(p, f"{st}/usr/bin/{t}")
         libs.update(re.findall(r"(/\S+\.so\S*)", subprocess.run(["ldd", p], capture_output=True, text=True).stdout))
+    node = os.path.expanduser("~/.nvm/versions/node/v20.20.2/bin/node")
+    shutil.copy(node, f"{st}/usr/bin/node")
+    libs.update(re.findall(r"(/\S+\.so\S*)", subprocess.run(["ldd", node], capture_output=True, text=True).stdout))
+    shutil.copy(f"{HERE}/clock.cjs", f"{st}/usr/lib/clock.cjs")
     os.symlink("python3.12", f"{st}/usr/bin/python3")
     os.symlink("dash", f"{st}/usr/bin/sh")
     shutil.copytree("/usr/lib/python3.12", f"{st}/usr/lib/python3.12", symlinks=True, ignore=shutil.ignore_patterns("test", "__pycache__", "idlelib", "*.a"))
@@ -56,7 +60,7 @@ def run(repo, when="now", wall=150):
     disk = tmp + "/repo.sq"
     subprocess.run(["mksquashfs", repo, disk, "-noappend", "-all-root", "-quiet"], check=True, stdout=subprocess.DEVNULL)
     jump = when == "jump"
-    a = ["unshare", "-Urn", "qemu-system-x86_64", "-nodefaults", "-no-user-config", "-display", "none", "-no-reboot", "-m", "384", "-net", "none",
+    a = ["unshare", "-Urn", "qemu-system-x86_64", "-nodefaults", "-no-user-config", "-display", "none", "-no-reboot", "-m", "768", "-net", "none",
          "-sandbox", "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny",
          "-drive", f"file={DISK},format=raw,if=virtio,readonly=on", "-drive", f"file={disk},format=raw,if=virtio,readonly=on",
          "-kernel", KERNEL, "-serial", f"file:{tmp}/console", "-serial", "stdio",

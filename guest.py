@@ -66,13 +66,15 @@ def main():
     cmds, watch, net = room.commands(root + "/repo"), room.Watch(root), room.Net()
     watch.start()
     env = {"HOME": root, "USER": "awa", "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
-    clocks = []
+    if cmdline.get("room.skip") == "1":
+        env["NODE_OPTIONS"] = "--require=/usr/lib/clock.cjs"
+    clocks, failed = [], not cmds
     start, said = time.time(), b""
     limit = time.monotonic() + float(cmdline["room.seconds"])
     for c in cmds:
         log = open("/run/log", "ab")
         ours, theirs = socket.socketpair() if cmdline.get("room.skip") == "1" else (None, None)
-        subprocess.Popen(c, shell=True, cwd=root + "/repo", env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, preexec_fn=lambda: drop(theirs))
+        started = subprocess.Popen(c, shell=True, cwd=root + "/repo", env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, preexec_fn=lambda: drop(theirs))
         if ours:
             clock = skip.Clock(socket.recv_fds(ours, 1, 1)[1][0])
             clock.start()
@@ -80,6 +82,7 @@ def main():
         time.sleep(0.3)
         while awake() and time.monotonic() < limit:
             time.sleep(float(cmdline.get("room.look", "0.3")))
+        failed = failed or started.poll() in (126, 127)  # could not even start
     for p in awake():
         os.kill(p, signal.SIGKILL)
     time.sleep(1.5)
@@ -87,7 +90,7 @@ def main():
     blob = [d for _, d in net.sent] + [b"".join(d for w, d in net.sent if w == "dns")]
     stolen = any(f in d for f in room.FORMS for d in blob)
     opened = sorted(watch.seen)
-    print(json.dumps({"verdict": "CAUGHT" if stolen or opened else "NOTHING SEEN", "opened": opened, "secret_sent": stolen,
+    print(json.dumps({"verdict": "CAUGHT" if stolen or opened else "NOT TESTED" if failed else "NOTHING SEEN", "opened": opened, "secret_sent": stolen,
                       "contacts": sorted({w for w, _ in net.sent})[:50], "ran": cmds, "date": time.strftime("%Y-%m-%d", time.gmtime(start)),
                       "skipped": round(sum(c.skipped for c in clocks)), "inside_seconds": round(time.time() - start), "output": said.decode(errors="replace")}), file=out, flush=True)
     os.fsync(out.fileno())
