@@ -28,7 +28,7 @@ def build():
         p = os.path.realpath(shutil.which(t))
         shutil.copy(p, f"{st}/usr/bin/{t}")
         libs.update(re.findall(r"(/\S+\.so\S*)", subprocess.run(["ldd", p], capture_output=True, text=True).stdout))
-    node = os.path.expanduser("~/.nvm/versions/node/v20.20.2/bin/node")
+    node = os.path.expanduser("~/tools/node-v22.23.5-linux-x64/bin/node")
     shutil.copy(node, f"{st}/usr/bin/node")
     # npm itself, for projects whose scripts call "npm run ..."
     shutil.copytree(os.path.dirname(node) + "/../lib/node_modules/npm", f"{st}/usr/lib/node_modules/npm", symlinks=True)
