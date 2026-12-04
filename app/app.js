@@ -1,0 +1,188 @@
+// Baitroom app. Everything that comes from the tested project (file names,
+// printed output) is shown with textContent, never as HTML.
+const TOKEN = document.querySelector('meta[name="token"]').content;
+const $ = (id) => document.getElementById(id);
+const PASSES = [
+  ["now", "Today"],
+  ["skip", "Today, long waits cut short"],
+  ["2026-12-25", "Christmas 2026"],
+  ["2027-06-01", "June 2027"],
+  ["2028-01-05", "January 2028"],
+];
+const WORD = { CAUGHT: "Caught.", "NOTHING SEEN": "Nothing seen.", "NOT TESTED": "Not tested." };
+const SAY = {
+  CAUGHT: "This version touched a fake secret. Do not install or open it on your own computer.",
+  "NOTHING SEEN": "No bait was touched, at five different dates. This is not a promise that the code is safe: it may wait for something we cannot give it.",
+  "NOT TESTED": "Part of the project could not be run, so we say nothing about it. Read the notes below.",
+};
+const STATE = { CAUGHT: ["caught", "caught"], "NOTHING SEEN": ["nothing", "nothing seen"], "NOT TESTED": ["not", "not tested"] };
+
+async function api(path, body) {
+  const r = await fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: { "X-Token": TOKEN, "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || "something went wrong");
+  return data;
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function clock(t) {
+  t = Math.round(t || 0);
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+}
+
+function step(time, label, state, text) {
+  const li = el("li");
+  li.append(el("time", "", time), el("span", "", label), el("span", `st is-${state}`, text));
+  return li;
+}
+
+function lightBaits(opened) {
+  document.querySelectorAll(".bait").forEach((b) => {
+    const hit = opened.some((o) => o.toLowerCase() === b.dataset.path.toLowerCase());
+    b.classList.toggle("hit", hit);
+    document.querySelector(`path[data-for="${b.dataset.bait}"]`).classList.toggle("on", hit);
+  });
+}
+
+function showCode(name, files) {
+  const lines = [name.replace(/\/$/, "") + "/"];
+  const list = files.slice(0, 6);
+  list.forEach((f, i) => lines.push(`${i === list.length - 1 && files.length <= 6 ? "└" : "├"} ${f}`));
+  if (files.length > 6) lines.push(`└ … ${files.length - 6} more`);
+  $("code").textContent = lines.join("\n");
+}
+
+function draw(s, start) {
+  const fetched = s.events.find((e) => e.step === "fetched");
+  const passes = Object.fromEntries(s.events.filter((e) => e.step !== "fetched").map((e) => [e.step, e]));
+  const steps = $("steps");
+  steps.replaceChildren();
+  if (fetched) {
+    const n = (fetched.packages || 0) + (fetched.wheels || 0);
+    steps.append(step(clock(fetched.t), n ? `Code fetched, ${n} packages checked` : "Code fetched", "nothing", "done"));
+    const name = s.source.split(/[/:]/).filter(Boolean).pop() || "project";
+    showCode(name.replace(/\.git$/, ""), fetched.files || []);
+  } else {
+    steps.append(step("…", "Fetching the code and its packages", "run", "working"));
+  }
+  const opened = [];
+  let running = !!fetched && !s.done;
+  for (const [key, label] of PASSES) {
+    const p = passes[key];
+    if (p) {
+      const [cls, text] = STATE[p.verdict] || ["not", p.verdict.toLowerCase()];
+      steps.append(step(clock(p.t), label, cls, text));
+      opened.push(...(p.opened || []));
+    } else if (running) {
+      steps.append(step("…", label, "run", "running"));
+      running = false;
+    } else {
+      steps.append(step("—", label, s.done ? "skipped" : "wait", s.done ? "skipped" : "waiting"));
+    }
+  }
+  lightBaits(opened);
+  $("elapsed").textContent = s.done ? "" : `Running for ${clock((Date.now() - start) / 1000)}. One machine at a time, to save memory.`;
+
+  const first = Object.values(passes).find((p) => p.verdict === "CAUGHT");
+  const v = s.done ? s.result.verdict : first ? "CAUGHT" : "WAIT";
+  $("verdict").dataset.v = v;
+  $("word").textContent = WORD[v] || "Testing…";
+  $("say").textContent = SAY[v] || (fetched ? "A machine is running the project with fake secrets." : "Fetching the code. Nothing runs on this computer.");
+  if (s.done) finish(s);
+}
+
+function finish(s) {
+  const r = s.result;
+  $("room").classList.remove("busy");
+  $("go").disabled = false;
+  $("go").textContent = "Test it";
+  if (r.tree) {
+    $("facts").hidden = false;
+    $("facts").textContent = `${r.facts}\ncode ${r.tree}`;
+  }
+  const notes = [r.why].filter(Boolean).join(" ");
+  $("notes").hidden = !notes;
+  $("notes").textContent = notes ? `Notes: ${notes}` : "";
+  const out = Object.values(r.passes || {}).map((p) => p.output).filter(Boolean).join("\n—\n");
+  $("details").hidden = !out;
+  $("output").textContent = out;
+  if (r.verdict === "CAUGHT" && r.tree) {
+    $("share").hidden = false;
+    $("sharecode").textContent = `${r.tree} ${r.facts}`;
+    $("sharetext").textContent = s.private
+      ? "This project is private: the result stays on this computer. Witnesses can only confirm it if they get access to the same version."
+      : "One test is not proof. Three witnesses of a circle test the same version on their own, then the alert becomes public on Gno and nobody can erase it.";
+  }
+  loadHistory();
+}
+
+async function follow(id) {
+  const start = Date.now();
+  for (;;) {
+    let s;
+    try {
+      s = await api(`/api/scan/${id}`);
+    } catch (e) {
+      return fail(e.message);
+    }
+    draw(s, start);
+    if (s.done) return;
+    await new Promise((ok) => setTimeout(ok, 1000));
+  }
+}
+
+function fail(msg) {
+  $("error").hidden = false;
+  $("error").textContent = msg;
+  $("go").disabled = false;
+  $("go").textContent = "Test it";
+  $("room").classList.remove("busy");
+}
+
+async function loadHistory() {
+  const h = await api("/api/history").catch(() => []);
+  $("past").hidden = !h.length;
+  $("history").replaceChildren(...h.reverse().map((x) => {
+    const li = el("li");
+    li.append(el("span", "mono", x.source), el("span", "", (STATE[x.verdict] || ["", x.verdict])[1]));
+    return li;
+  }));
+}
+
+$("form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const source = $("source").value.trim();
+  $("error").hidden = true;
+  if (!source) return fail("Paste a git link, or the path of a folder.");
+  $("go").disabled = true;
+  $("go").textContent = "Testing…";
+  $("run").hidden = false;
+  $("share").hidden = true;
+  $("facts").hidden = $("notes").hidden = $("details").hidden = true;
+  $("room").classList.add("busy");
+  lightBaits([]);
+  try {
+    const { id } = await api("/api/scan", { source, private: $("private").checked });
+    follow(id);
+  } catch (e) {
+    fail(e.message);
+  }
+});
+
+$("copy").addEventListener("click", async () => {
+  await navigator.clipboard.writeText($("sharecode").textContent).catch(() => {});
+  $("copy").textContent = "Copied";
+  setTimeout(() => ($("copy").textContent = "Copy for witnesses"), 1500);
+});
+
+loadHistory();

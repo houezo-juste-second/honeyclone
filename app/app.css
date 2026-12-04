@@ -1,0 +1,96 @@
+/* Baitroom app. Style A (glass room) with the large verdict of style B. */
+:root {
+  --bg: #edf1f5; --panel: #fff; --ink: #0e1a2b; --slate: #5a6b80; --line: #d5dde6;
+  --amber: #ffb020; --amber-soft: #fff4dc; --sea: #1f8a70; --sea-soft: #e3f3ee;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 16px/1.5 "IBM Plex Sans", system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+.mono { font-family: "IBM Plex Mono", ui-monospace, monospace; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+:focus-visible { outline: 3px solid #4d7cff; outline-offset: 2px; }
+
+.bar { display: flex; align-items: center; gap: 16px; max-width: 1200px; margin: 0 auto; padding: 24px 32px 0; }
+.logo { font: 700 20px "Familjen Grotesk", sans-serif; display: flex; gap: 10px; align-items: center; margin-right: auto; }
+.logo i { width: 22px; height: 22px; border: 2.5px solid var(--ink); border-radius: 5px; position: relative; }
+.logo i::after { content: ""; position: absolute; inset: 5px; background: var(--amber); border-radius: 2px; }
+.local { font-size: 14px; color: var(--slate); }
+
+main { max-width: 1200px; margin: 0 auto; padding: 0 32px 64px; }
+.top { display: grid; grid-template-columns: 1fr 1.15fr; gap: 40px; margin-top: 40px; align-items: center; }
+h1 { font: 700 clamp(38px, 5vw, 60px)/1.02 "Familjen Grotesk", sans-serif; letter-spacing: -0.02em; }
+.lead { margin-top: 18px; font-size: 18px; color: #3d4c60; max-width: 30em; }
+form { margin-top: 28px; }
+.field { display: flex; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 6px; }
+.field:focus-within { border-color: var(--ink); }
+#source { flex: 1; min-width: 0; border: 0; background: none; font: 15px "IBM Plex Mono", monospace; padding: 12px; color: var(--ink); }
+#source:focus { outline: none; }
+.go { border: 0; border-radius: 8px; background: var(--ink); color: #fff; font: 600 16px "IBM Plex Sans", sans-serif; padding: 0 22px; cursor: pointer; }
+.go:disabled { background: var(--slate); cursor: wait; }
+.check { display: flex; gap: 8px; align-items: center; margin-top: 12px; font-size: 14px; color: #3d4c60; }
+.hint { margin-top: 8px; font-size: 14px; color: var(--slate); }
+.error { margin-top: 10px; font-size: 15px; color: #a03a00; background: var(--amber-soft); border-radius: 8px; padding: 8px 12px; }
+
+.room { position: relative; aspect-ratio: 1.25; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; }
+.room .wall { position: absolute; inset: 22px; border: 1.5px dashed #b8c4d2; border-radius: 12px; }
+.room .tag { position: absolute; top: 34px; left: 40px; font-size: 13px; color: var(--slate); }
+.room svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.room path { fill: none; stroke: var(--amber); stroke-width: 2.5; stroke-dasharray: 6 5; opacity: 0; transition: opacity .3s; }
+.room path.on { opacity: 1; }
+.code { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 36%; max-height: 46%; overflow: hidden; background: var(--ink); color: #dfe7f1; border-radius: 10px; padding: 14px; font-size: 12px; line-height: 1.6; white-space: pre; }
+.code .dim { color: #8a9bb0; }
+.room.busy .code { box-shadow: 0 0 0 6px #0e1a2b14; }
+.bait { position: absolute; background: #f4f7fa; border: 1px solid var(--line); border-radius: 9px; padding: 8px 11px; font-size: 13px; transition: background .3s, border-color .3s; }
+.bait.hit { background: var(--amber-soft); border-color: var(--amber); box-shadow: 0 0 0 4px #ffb02033; }
+.bait.hit::before { content: "touched"; position: absolute; top: -10px; right: 8px; background: var(--amber); color: var(--ink); font: 600 11px "IBM Plex Sans", sans-serif; padding: 0 6px; border-radius: 4px; }
+.b1 { top: 18%; right: 9%; } .b2 { bottom: 14%; right: 12%; } .b3 { bottom: 16%; left: 9%; } .b4 { top: 24%; left: 7%; }
+
+.run { margin-top: 36px; display: grid; grid-template-columns: 1fr 1.1fr; gap: 24px; align-items: start; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; }
+h2 { font: 700 19px "Familjen Grotesk", sans-serif; margin-bottom: 14px; }
+.steps { list-style: none; padding: 0; }
+.steps li { display: grid; grid-template-columns: 56px 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--bg); font-size: 15px; }
+.steps li:first-child { border-top: 0; }
+.steps time { font-size: 13px; color: var(--slate); }
+.st { font-size: 13px; font-weight: 600; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+.st.is-caught { background: var(--amber); color: var(--ink); }
+.st.is-nothing { background: var(--sea-soft); color: #1f6e5a; }
+.st.is-wait, .st.is-skipped, .st.is-not { background: var(--bg); color: var(--slate); }
+.st.is-run { background: var(--ink); color: #fff; }
+.sub { margin-top: 10px; font-size: 14px; color: var(--slate); }
+
+.verdict { background: var(--ink); color: #fff; border: 0; padding: 28px; }
+.word { font: 700 clamp(56px, 8vw, 104px)/.9 "Familjen Grotesk", sans-serif; letter-spacing: -0.04em; color: #c9d4e2; }
+.verdict[data-v="CAUGHT"] .word { color: var(--amber); }
+.verdict[data-v="NOTHING SEEN"] .word { color: #8fe0c2; }
+.verdict p { margin-top: 14px; color: #c9d4e2; max-width: 34em; }
+.facts { margin-top: 16px; background: #1b2a40; border-radius: 8px; padding: 10px 12px; font-size: 13px; color: #fff; word-break: break-all; }
+.notes { font-size: 14px; }
+details { margin-top: 16px; font-size: 14px; color: #c9d4e2; }
+summary { cursor: pointer; }
+pre { margin-top: 8px; max-height: 240px; overflow: auto; background: #1b2a40; border-radius: 8px; padding: 10px; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
+
+.share, .past { margin-top: 24px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; }
+.share p { color: #3d4c60; max-width: 46em; }
+.copy { display: flex; gap: 10px; margin-top: 14px; align-items: stretch; }
+.copy code { flex: 1; min-width: 0; background: var(--bg); border-radius: 8px; padding: 10px 12px; font-size: 13px; word-break: break-all; }
+.copy button { border: 1px solid var(--ink); background: var(--panel); border-radius: 8px; padding: 0 16px; font: 600 14px "IBM Plex Sans", sans-serif; cursor: pointer; }
+.past ul { list-style: none; padding: 0; }
+.past li { display: flex; gap: 12px; justify-content: space-between; padding: 9px 0; border-top: 1px solid var(--bg); font-size: 14px; }
+.past li:first-child { border-top: 0; }
+.past li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 860px) {
+  .bar, main { padding-left: 18px; padding-right: 18px; }
+  .top, .run { grid-template-columns: 1fr; }
+  .room { aspect-ratio: .8; }
+  .room svg { display: none; }
+  .code { width: 56%; top: 54%; font-size: 11px; }
+  .bait { font-size: 11px; padding: 6px 8px; }
+  .local { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bait.hit { animation: pulse 1.4s ease-out 1; }
+  @keyframes pulse { from { box-shadow: 0 0 0 0 #ffb020cc; } to { box-shadow: 0 0 0 4px #ffb02033; } }
+  .st.is-run { animation: blink 1.2s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: .55; } }
+}

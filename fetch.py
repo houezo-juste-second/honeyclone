@@ -131,9 +131,21 @@ def from_git(url, tar_path, private=False):
 
 
 def from_folder(folder, tar_path):
+    """A folder -> tar, and the git fingerprint of its files, so that a
+    witness who downloads the same version from GitHub finds the same one."""
     with tarfile.open(tar_path, "w") as tar:
-        tar.add(folder, arcname=".", recursive=True)
-    return {"tree": "", "commit": ""}
+        tar.add(folder, arcname=".", recursive=True, filter=lambda i: None if i.name == "./.git" or i.name.startswith("./.git/") else i)
+    d = tempfile.mkdtemp()
+    try:
+        env = ENV | {"GIT_DIR": d + "/g", "GIT_WORK_TREE": os.path.abspath(folder), "GIT_INDEX_FILE": d + "/index"}
+        run = lambda *a: subprocess.run(GIT + list(a), check=True, capture_output=True, env=env, cwd=folder, timeout=120).stdout.decode().strip()
+        subprocess.run(GIT + ["init", "-q", "--bare", d + "/g"], check=True, capture_output=True, env=ENV, timeout=60)
+        run("add", "-A", "-f", "--", ".", ":!.git")
+        return {"tree": run("write-tree"), "commit": ""}
+    except subprocess.SubprocessError:
+        return {"tree": "", "commit": ""}
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
 
 
 def read(tar_path, name):
@@ -192,7 +204,8 @@ def packages(tar_path, out):
         missing.append("package files unreadable")
     if lock is None:
         lock = lock_from(pkg)
-        notes.append("no usable lock file: versions chosen today")
+        if lock["packages"]:
+            notes.append("no usable lock file: versions chosen today")
     jobs = []
     for where, p in lock["packages"].items():
         if not where or not isinstance(p, dict) or p.get("link") or not fits(p):
@@ -228,6 +241,9 @@ def bring(source, out, private=False):
     """source: git link or folder. Fills the folder `out` for the machine."""
     tar = out + "/repo.tar"
     info = from_git(source, tar, private) if re.match(r"(https://|git@)", source) else from_folder(source, tar)
+    with tarfile.open(tar) as t:
+        top = sorted({i.name.removeprefix("./").split("/")[0] for i in t if i.name.strip("./")})
+    info["files"] = top[:40]
     places, notes, missing = packages(tar, out)
     json.dump(places, open(out + "/places.json", "w"))
     import pyfetch

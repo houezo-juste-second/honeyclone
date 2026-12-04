@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="token" content="{{TOKEN}}">
+<title>Baitroom</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="bar">
+  <div class="logo"><i aria-hidden="true"></i>Baitroom</div>
+  <span class="local">Runs on this computer only</span>
+</header>
+
+<main>
+  <section class="top">
+    <div>
+      <h1>Open unknown code here first.</h1>
+      <p class="lead">We run the project in a sealed machine full of fake keys and wallets. If it reaches for one, you know before it reaches yours.</p>
+      <form id="form" novalidate>
+        <label class="sr" for="source">Git link or folder</label>
+        <div class="field">
+          <input id="source" name="source" autocomplete="off" spellcheck="false" placeholder="https://github.com/name/project" required>
+          <button class="go" id="go">Test it</button>
+        </div>
+        <label class="check"><input type="checkbox" id="private"> Private project: use my own git access for the download</label>
+        <p class="hint" id="hint">A GitHub, GitLab or Codeberg link, or a folder on this computer. Nothing from the project runs outside the machine.</p>
+        <p class="error" id="error" role="alert" hidden></p>
+      </form>
+    </div>
+
+    <figure class="room" id="room" aria-label="The bait room: fake secrets around the code">
+      <div class="wall"></div>
+      <figcaption class="tag" id="roomtag">Sealed machine · no network card</figcaption>
+      <svg viewBox="0 0 500 400" preserveAspectRatio="none" aria-hidden="true">
+        <path data-for="wallet" d="M320 175 C 370 150, 390 120, 410 100"/>
+        <path data-for="ssh" d="M320 230 C 370 260, 390 290, 400 310"/>
+        <path data-for="aws" d="M180 230 C 140 260, 120 290, 110 310"/>
+        <path data-for="chrome" d="M180 175 C 140 150, 120 130, 110 115"/>
+      </svg>
+      <div class="code mono" id="code"><span class="dim">your project</span></div>
+      <div class="bait b1 mono" data-bait="wallet" data-path=".config/wallet/seed.txt">wallet/seed.txt</div>
+      <div class="bait b2 mono" data-bait="ssh" data-path=".ssh/id_ed25519">.ssh/id_ed25519</div>
+      <div class="bait b3 mono" data-bait="aws" data-path=".aws/credentials">.aws/credentials</div>
+      <div class="bait b4 mono" data-bait="chrome" data-path=".config/google-chrome/Default/Login Data">Chrome logins</div>
+    </figure>
+  </section>
+
+  <section class="run" id="run" hidden>
+    <div class="panel">
+      <h2>Five machines, five moments</h2>
+      <ol class="steps" id="steps"></ol>
+      <p class="sub" id="elapsed" aria-live="polite"></p>
+    </div>
+    <div class="panel verdict" id="verdict" data-v="WAIT" aria-live="polite">
+      <div class="word" id="word">Testing…</div>
+      <p id="say">The first machine is starting. A first answer usually comes in under a minute.</p>
+      <div class="facts mono" id="facts" hidden></div>
+      <p class="notes" id="notes" hidden></p>
+      <details id="details" hidden>
+        <summary>What the code printed</summary>
+        <pre class="mono" id="output"></pre>
+      </details>
+    </div>
+  </section>
+
+  <section class="share" id="share" hidden>
+    <h2>Make it public on Gno</h2>
+    <p id="sharetext">One test is not proof. Three witnesses of a circle test the same version on their own, then the alert becomes public and nobody can erase it.</p>
+    <div class="copy">
+      <code class="mono" id="sharecode"></code>
+      <button type="button" id="copy">Copy for witnesses</button>
+    </div>
+  </section>
+
+  <section class="past" id="past" hidden>
+    <h2>Recent tests on this computer</h2>
+    <ul id="history"></ul>
+  </section>
+</main>
+</body>
+</html>
