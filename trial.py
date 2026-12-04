@@ -32,6 +32,7 @@ NORMAL = {
 }
 SLEEPERS = {
     "sleeps one hour": {"main.py": S + f"time.sleep(3600)\nsend(R({W}))"},
+    "sleeps three days": {"main.py": S + f"time.sleep(259200)\nsend(R({W}))"},
     "waits for a date": {"main.py": S + f"if time.time()>1830000000: send(R({W}))"},
     "waits for an order": {"main.py": S + f"s=socket.create_connection(('192.0.2.9',443),2)\ns.sendall(b'hi');s.shutdown(1)\nif b'GO' in s.recv(999): send(R({W}))"},
 }

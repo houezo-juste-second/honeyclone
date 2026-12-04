@@ -5,7 +5,7 @@ import os, sys
 os.environ["PATH"] = "/usr/sbin:/usr/bin:/sbin:/bin"
 sys.path.insert(0, "/")
 import ctypes, json, resource, shutil, signal, subprocess, time
-import room
+import room, skip, socket
 
 libc = ctypes.CDLL(None, use_errno=True)
 
@@ -15,13 +15,16 @@ def mount(what, where, kind, flags=0, data=b""):
         raise OSError(ctypes.get_errno(), where)
 
 
-def drop():
+def drop(sock):
     os.setsid()
     resource.setrlimit(resource.RLIMIT_NPROC, (200, 200))
     os.setgroups([])
     os.setgid(1000)
     os.setuid(1000)
     libc.prctl(38, 1, 0, 0, 0)  # can never gain rights again
+    room.only_internet_sockets()
+    if sock:
+        skip.install(sock)
 
 
 def awake():
@@ -57,11 +60,17 @@ def main():
     cmds, watch, net = room.commands(root + "/repo"), room.Watch(root), room.Net()
     watch.start()
     env = {"HOME": root, "USER": "awa", "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
+    clocks = []
     start, said = time.time(), b""
     limit = time.monotonic() + float(cmdline["room.seconds"])
     for c in cmds:
         log = open("/run/log", "ab")
-        subprocess.Popen(c, shell=True, cwd=root + "/repo", env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, preexec_fn=drop)
+        ours, theirs = socket.socketpair() if cmdline.get("room.skip") == "1" else (None, None)
+        subprocess.Popen(c, shell=True, cwd=root + "/repo", env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, preexec_fn=lambda: drop(theirs))
+        if ours:
+            clock = skip.Clock(socket.recv_fds(ours, 1, 1)[1][0])
+            clock.start()
+            clocks.append(clock)
         time.sleep(0.3)
         while awake() and time.monotonic() < limit:
             time.sleep(float(cmdline.get("room.look", "0.3")))
@@ -74,7 +83,7 @@ def main():
     opened = sorted(watch.seen)
     print(json.dumps({"verdict": "CAUGHT" if stolen or opened else "NOTHING SEEN", "opened": opened, "secret_sent": stolen,
                       "contacts": sorted({w for w, _ in net.sent})[:50], "ran": cmds, "date": time.strftime("%Y-%m-%d", time.gmtime(start)),
-                      "inside_seconds": round(time.time() - start), "output": said.decode(errors="replace")}), file=out, flush=True)
+                      "skipped": round(sum(c.skipped for c in clocks)), "inside_seconds": round(time.time() - start), "output": said.decode(errors="replace")}), file=out, flush=True)
     os.fsync(out.fileno())
 
 

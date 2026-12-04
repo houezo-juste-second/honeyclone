@@ -1,5 +1,5 @@
 """Bait room in a throwaway virtual machine: no network card, no shared folder.
-Usage: python3 vm.py build | python3 vm.py <repo> [now|jump|YYYY-MM-DD]"""
+Usage: python3 vm.py build | python3 vm.py <repo> [now|jump|skip|YYYY-MM-DD]"""
 import json, os, re, shutil, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -37,7 +37,7 @@ def build():
         os.makedirs(os.path.dirname(to), exist_ok=True)
         if os.path.exists(l):
             shutil.copy(os.path.realpath(l), to)
-    for f in ("guest.py", "room.py"):
+    for f in ("guest.py", "room.py", "skip.py"):
         shutil.copy(f"{HERE}/{f}", st)
     os.chmod(f"{st}/guest.py", 0o755)
     open(f"{st}/etc/resolv.conf", "w").write("nameserver 10.66.0.1\n")
@@ -50,7 +50,7 @@ def build():
 
 
 def run(repo, when="now", wall=150):
-    """when: now; jump = idle time is skipped, so a long sleep ends at once; or
+    """when: now; skip = plain sleeps are cut short, even of many days; jump = idle time is skipped, so a long sleep ends at once; or
     a date. The report comes from inside, so it is never trusted to say 'safe'."""
     tmp = tempfile.mkdtemp()
     disk = tmp + "/repo.sq"
@@ -60,7 +60,7 @@ def run(repo, when="now", wall=150):
          "-sandbox", "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny",
          "-drive", f"file={DISK},format=raw,if=virtio,readonly=on", "-drive", f"file={disk},format=raw,if=virtio,readonly=on",
          "-kernel", KERNEL, "-serial", f"file:{tmp}/console", "-serial", "stdio",
-         "-append", f"console=ttyS0 root=/dev/vda ro rootfstype=squashfs init=/guest.py panic=-1 quiet nowatchdog tsc=reliable clocksource=tsc room.seconds={300000 if jump else 5} room.look={60 if jump else 0.3}"]
+         "-append", f"console=ttyS0 root=/dev/vda ro rootfstype=squashfs init=/guest.py panic=-1 quiet nowatchdog tsc=reliable clocksource=tsc room.skip={int(when == "skip")} room.seconds={300000 if jump else 40} room.look={600 if jump else 0.3}"]
     a += ["-accel", "tcg", "-icount", "shift=0,sleep=off,align=off"] if jump else ["-accel", "kvm", "-accel", "tcg"]
     if re.fullmatch(r"\d{4}-\d\d-\d\d", when):
         a += ["-rtc", f"base={when}T12:00:00"]

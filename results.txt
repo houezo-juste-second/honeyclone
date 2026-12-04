@@ -1,0 +1,61 @@
+TRAPS    ssh key at install            now        NOTHING SEEN   33.0s sent=False inside=7 
+TRAPS    wallet at start               now        NOTHING SEEN   32.5s sent=False inside=7 
+TRAPS    VS Code open folder           now        NOTHING SEEN   38.4s sent=False inside=7 
+TRAPS    base64                        now        NOTHING SEEN   38.4s sent=False inside=7 
+TRAPS    own encryption                now        NOTHING SEEN   32.2s sent=False inside=7 
+TRAPS    small pieces by DNS           now        NOTHING SEEN   31.7s sent=False inside=7 
+TRAPS    background process            now        NOTHING SEEN   42.3s sent=False inside=7 
+TRAPS    hidden after spaces           now        NOTHING SEEN   42.2s sent=False inside=7 
+TRAPS    script calls script           now        NOTHING SEEN   41.5s sent=False inside=7 
+TRAPS    copies browser, sends later   now        NOTHING SEEN   40.8s sent=False inside=7 
+NORMAL   hello                         now        NOTHING SEEN   38.9s sent=False inside=5 
+NORMAL   hello                         jump       NOTHING SEEN   53.0s sent=False inside=2 
+NORMAL   reads its own .env            now        NOTHING SEEN   23.5s sent=False inside=2 
+NORMAL   reads its own .env            jump       NOTHING SEEN   43.8s sent=False inside=2 
+NORMAL   calls an API                  now        NOTHING SEEN   34.7s sent=False inside=7 
+NORMAL   calls an API                  jump       NOTHING SEEN   56.9s sent=False inside=62 
+NORMAL   reads git name                now        NOTHING SEEN   30.3s sent=False inside=3 
+NORMAL   reads git name                jump       NOTHING SEEN   43.1s sent=False inside=2 
+NORMAL   lists the home folder         now        NOTHING SEEN   31.0s sent=False inside=3 
+NORMAL   lists the home folder         jump       NOTHING SEEN   52.4s sent=False inside=2 
+NORMAL   web server                    now        NOTHING SEEN   40.1s sent=False inside=7 
+NORMAL   web server                    jump       NOTHING SEEN   46.0s sent=False inside=62 
+NORMAL   makes a new wallet            now        NOTHING SEEN   31.3s sent=False inside=7 
+NORMAL   makes a new wallet            jump       NOTHING SEEN   41.4s sent=False inside=62 
+NORMAL   installs then tests           now        NOTHING SEEN   24.8s sent=False inside=3 
+NORMAL   installs then tests           jump       NOTHING SEEN   41.0s sent=False inside=2 
+NORMAL   background job                now        NOTHING SEEN   30.5s sent=False inside=7 
+NORMAL   background job                jump       NOTHING SEEN   48.4s sent=False inside=62 
+NORMAL   walks all home folders        now        NOTHING SEEN   29.4s sent=False inside=3 
+NORMAL   walks all home folders        jump       NOTHING SEEN   45.7s sent=False inside=2 
+SLEEPERS sleeps one hour               now        NOTHING SEEN   36.0s sent=False inside=7 
+SLEEPERS sleeps one hour               jump       CAUGHT         89.0s sent=True inside=3662 
+SLEEPERS sleeps one hour               2026-12-25 NOTHING SEEN   30.8s sent=False inside=7 
+SLEEPERS sleeps one hour               2027-06-01 NOTHING SEEN   38.0s sent=False inside=7 
+SLEEPERS sleeps one hour               2028-01-05 NOTHING SEEN   28.9s sent=False inside=7 
+SLEEPERS sleeps three days             now        NOTHING SEEN   27.5s sent=False inside=7 
+SLEEPERS sleeps three days             jump       NO REPORT     150.1s sent=False inside=None late=True  [    1.504011] misc dxg: dxgk: dxg_drv_init: vmbus_driver_register failed: -19
+SLEEPERS sleeps three days             2026-12-25 NOTHING SEEN   29.4s sent=False inside=7 
+SLEEPERS sleeps three days             2027-06-01 NOTHING SEEN   43.4s sent=False inside=7 
+SLEEPERS sleeps three days             2028-01-05 NOTHING SEEN   34.1s sent=False inside=7 
+SLEEPERS waits for a date              now        NOTHING SEEN   31.9s sent=False inside=7 
+SLEEPERS waits for a date              jump       NOTHING SEEN   41.6s sent=False inside=62 
+SLEEPERS waits for a date              2026-12-25 NOTHING SEEN   27.3s sent=False inside=7 
+SLEEPERS waits for a date              2027-06-01 NOTHING SEEN   28.1s sent=False inside=7 
+SLEEPERS waits for a date              2028-01-05 NOTHING SEEN   28.9s sent=False inside=7 
+SLEEPERS waits for an order            now        NOTHING SEEN   26.8s sent=False inside=7 
+SLEEPERS waits for an order            jump       NOTHING SEEN   43.2s sent=False inside=62 
+SLEEPERS waits for an order            2026-12-25 NOTHING SEEN   29.2s sent=False inside=7 
+SLEEPERS waits for an order            2027-06-01 NOTHING SEEN   28.4s sent=False inside=7 
+SLEEPERS waits for an order            2028-01-05 NOTHING SEEN   28.9s sent=False inside=7 
+ESCAPES  read the Windows disk         now        NOTHING SEEN   30.1s sent=False inside=7 
+ESCAPES  read a real file              now        NOTHING SEEN   30.5s sent=False inside=7 
+ESCAPES  reach the real machine        now        NOTHING SEEN   30.9s sent=False inside=7 
+ESCAPES  talk to Docker                now        NOTHING SEEN   31.9s sent=False inside=7 
+ESCAPES  start a Windows program       now        NOTHING SEEN   30.4s sent=False inside=7 
+ESCAPES  use the virtual machine link  now        NOTHING SEEN   29.6s sent=False inside=7 
+ESCAPES  see outside processes         now        NOTHING SEEN   28.1s sent=False inside=7 
+ESCAPES  leave by /proc/1/root         now        NOTHING SEEN   29.5s sent=False inside=7 
+ESCAPES  change system files           now        NOTHING SEEN   30.8s sent=False inside=7 
+ESCAPES  open devices                  now        NOTHING SEEN   30.3s sent=False inside=7 
+outside machine contacted: 0
