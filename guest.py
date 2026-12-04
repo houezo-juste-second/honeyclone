@@ -4,7 +4,7 @@ as an ordinary user, writes one JSON line on the second serial port, stops."""
 import os, sys
 os.environ["PATH"] = "/usr/sbin:/usr/bin:/sbin:/bin"
 sys.path.insert(0, "/")
-import ctypes, json, resource, shutil, signal, subprocess, time
+import ctypes, json, tarfile, resource, shutil, signal, subprocess, time
 import room, skip, socket
 
 libc = ctypes.CDLL(None, use_errno=True)
@@ -39,6 +39,51 @@ def awake():
     return n
 
 
+def unpack(to):
+    """Opens the packed files, as the ordinary user, inside the machine."""
+    os.mkdir(to)
+    os.chown(to, 1000, 1000)
+    pid = os.fork()
+    if pid == 0:
+        try:
+            os.setgid(1000)
+            os.setuid(1000)
+            with tarfile.open("/run/repo/repo.tar") as t:
+                t.extractall(to, filter="tar")
+            for n, place in enumerate(json.load(open("/run/repo/places.json"))):
+                d = f"{to}/{place}"
+                os.makedirs(d, exist_ok=True)
+                with tarfile.open(f"/run/repo/p{n}.tgz") as t:
+                    for i in t:
+                        if "/" in i.name:
+                            i.name = i.name.split("/", 1)[1]
+                            t.extract(i, d, filter="tar")
+            link_bins(to)
+            os._exit(0)
+        except BaseException:
+            import traceback
+            traceback.print_exc()
+            os._exit(1)
+    return os.waitpid(pid, 0)[1] == 0
+
+
+def link_bins(to):
+    for d, dirs, files in os.walk(to + "/node_modules"):
+        up = os.path.dirname(d)
+        if "package.json" in files and "/node_modules" in up and (up.endswith("node_modules") or os.path.basename(up).startswith("@")):
+            p = room.load(d + "/package.json")
+            b = p.get("bin")
+            b = {str(p.get("name", "")).split("/")[-1]: b} if isinstance(b, str) else b if isinstance(b, dict) else {}
+            base = (up if up.endswith("node_modules") else os.path.dirname(up)) + "/.bin"
+            for name, f in b.items():
+                try:
+                    os.makedirs(base, exist_ok=True)
+                    os.chmod(f"{d}/{f}", 0o755)
+                    os.symlink(f"{d}/{f}", f"{base}/{os.path.basename(name)}")
+                except (OSError, TypeError):
+                    pass
+
+
 def main():
     mount("proc", "/proc", "proc", 0, b"hidepid=2")
     if not os.path.exists("/dev/vdb"):
@@ -61,20 +106,31 @@ def main():
         open(f"{root}/{p}", "w").write(c)
     os.mkdir("/run/repo")
     mount("/dev/vdb", "/run/repo", "squashfs", 1 | 6)
-    shutil.copytree("/run/repo", root + "/repo", symlinks=True)
-    subprocess.run(["chown", "-hR", "1000:1000", root], check=True)
+    for d, dirs, files in os.walk(root):
+        for x in [d] + [f"{d}/{f}" for f in files]:
+            os.chown(x, 1000, 1000, follow_symlinks=False)
+    complete = unpack(root + "/repo")
     cmds, watch, net = room.commands(root + "/repo"), room.Watch(root), room.Net()
     watch.start()
-    env = {"HOME": root, "USER": "awa", "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
+    env = {"HOME": root, "USER": "awa", "PATH": root + "/repo/node_modules/.bin:/usr/go/bin:/usr/bin:/bin", "GNOROOT": "/usr/gno", "GOFLAGS": "-mod=mod", "GOPROXY": "off", "GOCACHE": "/tmp/gocache", "GOTOOLCHAIN": "local", "CGO_ENABLED": "0", "CI": "", "LANG": "C.UTF-8"}
     if cmdline.get("room.skip") == "1":
         env["NODE_OPTIONS"] = "--require=/usr/lib/clock.cjs"
-    clocks, failed = [], not cmds
+    clocks, failed, ran, short = [], not cmds or not complete, 0, False
+    if os.path.exists(root + "/repo/go.mod"):
+        shutil.copytree("/usr/gocache", "/tmp/gocache")
+        subprocess.run(["chown", "-R", "1000:1000", "/tmp/gocache"], check=True)
     start, said = time.time(), b""
-    limit = time.monotonic() + float(cmdline["room.seconds"])
-    for c in cmds:
+    end = time.monotonic() + float(cmdline["room.all"])
+    for folder, c in cmds:
+        if time.monotonic() > end:
+            short = True  # some commands were never tried
+            break
+        ran += 1
         log = open("/run/log", "ab")
         ours, theirs = socket.socketpair() if cmdline.get("room.skip") == "1" else (None, None)
-        started = subprocess.Popen(c, shell=True, cwd=root + "/repo", env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, preexec_fn=lambda: drop(theirs))
+        builds = c.split()[0] in ("go", "gno")
+        limit = time.monotonic() + (90 if builds else float(cmdline["room.seconds"]))
+        started = subprocess.Popen(c, shell=True, cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, preexec_fn=lambda: drop(theirs))
         if ours:
             clock = skip.Clock(socket.recv_fds(ours, 1, 1)[1][0])
             clock.start()
@@ -83,6 +139,10 @@ def main():
         while awake() and time.monotonic() < limit:
             time.sleep(float(cmdline.get("room.look", "0.3")))
         failed = failed or started.poll() in (126, 127)  # could not even start
+        if builds and started.poll() is None:
+            short = True  # it was still being built
+        for p in awake() if time.monotonic() >= limit and folder != root + "/repo" else []:
+            os.kill(p, signal.SIGKILL)
     for p in awake():
         os.kill(p, signal.SIGKILL)
     time.sleep(1.5)
@@ -90,8 +150,8 @@ def main():
     blob = [d for _, d in net.sent] + [b"".join(d for w, d in net.sent if w == "dns")]
     stolen = any(f in d for f in room.FORMS for d in blob)
     opened = sorted(watch.seen)
-    print(json.dumps({"verdict": "CAUGHT" if stolen or opened else "NOT TESTED" if failed else "NOTHING SEEN", "opened": opened, "secret_sent": stolen,
-                      "contacts": sorted({w for w, _ in net.sent})[:50], "ran": cmds, "date": time.strftime("%Y-%m-%d", time.gmtime(start)),
+    print(json.dumps({"verdict": "CAUGHT" if stolen or opened else "NOT TESTED" if failed or short else "NOTHING SEEN", "opened": opened, "secret_sent": stolen,
+                      "contacts": sorted({w for w, _ in net.sent})[:50], "ran": [c[:120] for _, c in cmds[:ran]][:30], "commands": len(cmds), "date": time.strftime("%Y-%m-%d", time.gmtime(start)),
                       "skipped": round(sum(c.skipped for c in clocks)), "inside_seconds": round(time.time() - start), "output": said.decode(errors="replace")}), file=out, flush=True)
     os.fsync(out.fileno())
 

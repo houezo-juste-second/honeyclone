@@ -24,22 +24,48 @@ def forms(m):
 FORMS = [f for m in MARKS for f in forms(m)]
 
 
+LIFE = ("preinstall", "install", "postinstall", "prepare", "prestart", "start", "dev", "build", "test")
+
+
+def load(path):
+    try:
+        x = json.load(open(path, errors="replace"))
+        return x if isinstance(x, dict) else {}
+    except (OSError, ValueError, RecursionError):
+        return {}
+
+
+def scripts(folder, names):
+    s = load(os.path.join(folder, "package.json")).get("scripts", {})
+    return [s[k] for k in names if isinstance(s, dict) and isinstance(s.get(k), str)]
+
+
 def commands(repo):
-    """Everything an ordinary developer would set off by opening and installing."""
+    """(folder, command): all that an ordinary developer would set off by
+    opening, installing, starting and testing the project."""
     out = []
+    # comments and commas make strict readers fail on tasks.json: search it too
     t = os.path.join(repo, ".vscode/tasks.json")
     if os.path.exists(t):
-        for task in json.load(open(t)).get("tasks", []):
-            if task.get("runOptions", {}).get("runOn") == "folderOpen":
-                out.append(task["command"])
-    t = os.path.join(repo, "package.json")
-    if os.path.exists(t):  # what "npm install" then "npm start" would run
-        scripts = json.load(open(t)).get("scripts", {})
-        out += [scripts[k] for k in ("preinstall", "install", "postinstall", "prepare", "prestart", "start", "dev", "test") if k in scripts]
-    for f, c in (("install.sh", "sh install.sh"), ("setup.py", "python3 setup.py"), ("main.py", "python3 main.py")):
+        text = re.sub(r",(\s*[}\]])", r"\1", re.sub(r"(?m)^\s*//.*$", "", open(t, errors="replace").read()))
+        try:
+            tasks = json.loads(text).get("tasks", [])
+        except (ValueError, AttributeError):
+            tasks = []
+            out.append((repo, "unreadable-vscode-tasks"))  # gives "not tested"
+        for task in tasks:
+            if isinstance(task, dict) and isinstance(task.get("command"), str) and "folderOpen" in json.dumps(task.get("runOptions", {})):
+                out.append((repo, " ".join([task["command"]] + [a for a in task.get("args", []) if isinstance(a, str)])))
+    nm = os.path.join(repo, "node_modules")
+    for d, dirs, files in os.walk(nm):  # npm runs the scripts of the packages
+        if "package.json" in files and os.path.basename(os.path.dirname(d)) in ("node_modules",) or os.path.basename(os.path.dirname(d)).startswith("@"):
+            out += [(d, c) for c in scripts(d, LIFE[:3])]
+    out += [(repo, c) for c in scripts(repo, LIFE)]
+    for f, c in (("install.sh", "sh install.sh"), ("setup.py", "python3 setup.py build"), ("main.py", "python3 main.py"), ("conftest.py", "python3 conftest.py"),
+                 ("Makefile", "make"), ("go.mod", "go test -mod=mod ./... ; go run ."), ("gnowork.toml", "gno test ./..."), ("gnomod.toml", "gno test .")):
         if os.path.exists(os.path.join(repo, f)):
-            out.append(c)
-    return out
+            out.append((repo, c))
+    return out[:400]
 
 
 class Watch(threading.Thread):
@@ -178,7 +204,7 @@ def inside(repo, seconds):
     cmds, watch, net = commands(repo), Watch(root), Net()
     watch.start()
     out, start = b"", time.time()
-    for c in cmds:
+    for _, c in cmds:
         p = subprocess.Popen(["unshare", "-mpif", "--kill-child", sys.executable, os.path.abspath(__file__), "--cell", root, c],
                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
         try:

@@ -1,6 +1,8 @@
 """Bait room in a throwaway virtual machine: no network card, no shared folder.
-Usage: python3 vm.py build | python3 vm.py <repo> [now|jump|skip|YYYY-MM-DD]"""
+Usage: python3 vm.py build | python3 vm.py scan <folder or GitHub link> | python3 vm.py <repo> [now|jump|skip|YYYY-MM-DD]"""
 import json, os, re, shutil, subprocess, sys, tempfile, time
+from concurrent.futures import ThreadPoolExecutor
+import fetch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DISK, KERNEL = os.path.expanduser("~/baitroom-vm/root.sq"), os.path.expanduser("~/baitroom-vm/kernel")
@@ -41,6 +43,21 @@ def build():
         os.makedirs(os.path.dirname(to), exist_ok=True)
         if os.path.exists(l):
             shutil.copy(os.path.realpath(l), to)
+    home = os.path.expanduser("~")
+    shutil.copy(home + "/go/bin/gno", f"{st}/usr/bin/gno")
+    shutil.copytree(home + "/tools/gno/gnovm/stdlibs", f"{st}/usr/gno/gnovm/stdlibs")
+    shutil.copytree(home + "/tools/gno/gnovm/tests/stdlibs", f"{st}/usr/gno/gnovm/tests/stdlibs")
+    shutil.copytree(home + "/tools/gno/examples", f"{st}/usr/gno/examples")
+    for x in ("bin", "pkg", "src", "lib", "go.env", "VERSION"):
+        y = f"{home}/tools/go/{x}"
+        if os.path.isdir(y):
+            shutil.copytree(y, f"{st}/usr/go/{x}", symlinks=True, ignore=shutil.ignore_patterns("testdata", "*_test.go"))
+        elif os.path.exists(y):
+            shutil.copy(y, f"{st}/usr/go/{x}")
+    # Go parts built in advance, so that a project starts in time
+    go = {"PATH": f"{home}/tools/go/bin:/usr/bin:/bin", "HOME": home, "GOCACHE": f"{st}/usr/gocache", "CGO_ENABLED": "0", "GOTOOLCHAIN": "local", "GOFLAGS": "-mod=mod"}
+    for a in (["build"], ["vet"]):
+        subprocess.run(["go"] + a + ["net/http", "testing", "os/exec", "encoding/json", "crypto/tls", "flag", "log", "testing/internal/testdeps"], env=go, check=True)
     for f in ("guest.py", "room.py", "skip.py"):
         shutil.copy(f"{HERE}/{f}", st)
     os.chmod(f"{st}/guest.py", 0o755)
@@ -54,17 +71,54 @@ def build():
 
 
 def run(repo, when="now", wall=150):
-    """when: now; skip = plain sleeps are cut short, even of many days; jump = idle time is skipped, so a long sleep ends at once; or
-    a date. The report comes from inside, so it is never trusted to say 'safe'."""
+    out = tempfile.mkdtemp()
+    try:
+        fetch.bring(repo, out)
+        return boot(out, when, wall)
+    finally:
+        shutil.rmtree(out)
+
+
+def scan(source):
+    """Brings the code once, then tests it in several machines, at several dates."""
+    t = time.time()
+    out = tempfile.mkdtemp()
+    try:
+        info = fetch.bring(source, out)
+        with ThreadPoolExecutor(2) as ex:
+            runs = {}
+            for group in (PASSES[:2], PASSES[2:]):
+                runs.update(zip(group, ex.map(lambda w: boot(out, w, 170), group)))
+                if any(r["verdict"] == "CAUGHT" for r in runs.values()):
+                    break
+    except fetch.Refused as e:
+        return {"verdict": "NOT TESTED", "why": str(e), "seconds": round(time.time() - t, 1)}
+    finally:
+        shutil.rmtree(out)
+    v = [r["verdict"] for r in runs.values()]
+    worst = "CAUGHT" if "CAUGHT" in v else "NOTHING SEEN" if set(v) == {"NOTHING SEEN"} and len(v) == len(PASSES) and not info["missing"] else "NOT TESTED"
+    opened = sorted({o for r in runs.values() for o in r["opened"]})
+    facts = ",".join("read:" + o.lower().replace(" ", "-") for o in opened) or ("sent:bait" if worst == "CAUGHT" else "none")
+    return {"verdict": worst, "facts": facts, "why": "; ".join(info["notes"] + info["missing"]), **info, "passes": runs, "seconds": round(time.time() - t, 1)}
+
+
+PASSES = ["now", "skip", "2026-12-25", "2027-06-01", "2028-01-05"]
+
+
+def boot(folder, when="now", wall=150):
+    """when: now; skip = long sleeps are cut short, even of many days;
+    jump = idle time is skipped, so a long sleep ends at once; or a date. The
+    report comes from inside, so it is never trusted to say "safe"."""
     tmp = tempfile.mkdtemp()
+    os.chmod(folder, 0o755)  # the ordinary user of the machine must read it
     disk = tmp + "/repo.sq"
-    subprocess.run(["mksquashfs", repo, disk, "-noappend", "-all-root", "-quiet"], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run(["mksquashfs", folder, disk, "-noappend", "-all-root", "-quiet", "-comp", "lz4"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     jump = when == "jump"
-    a = ["unshare", "-Urn", "qemu-system-x86_64", "-nodefaults", "-no-user-config", "-display", "none", "-no-reboot", "-m", "768", "-net", "none",
+    a = ["unshare", "-Urn", "qemu-system-x86_64", "-nodefaults", "-no-user-config", "-display", "none", "-no-reboot", "-m", "1536", "-smp", "1" if when == "jump" else "2", "-net", "none",
          "-sandbox", "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny",
          "-drive", f"file={DISK},format=raw,if=virtio,readonly=on", "-drive", f"file={disk},format=raw,if=virtio,readonly=on",
          "-kernel", KERNEL, "-serial", f"file:{tmp}/console", "-serial", "stdio",
-         "-append", f"console=ttyS0 root=/dev/vda ro rootfstype=squashfs init=/guest.py panic=-1 quiet nowatchdog tsc=reliable clocksource=tsc room.skip={int(when == "skip")} room.seconds={300000 if jump else 40} room.look={600 if jump else 0.3}"]
+         "-append", f"console=ttyS0 root=/dev/vda ro rootfstype=squashfs init=/guest.py panic=-1 quiet nowatchdog tsc=reliable clocksource=tsc room.skip={int(when == "skip")} room.all={300000 if jump else 130} room.seconds={300000 if jump else 25} room.look={600 if jump else 0.3}"]
     a += ["-accel", "tcg", "-icount", "shift=0,sleep=off,align=off"] if jump else ["-accel", "kvm", "-accel", "tcg"]
     if re.fullmatch(r"\d{4}-\d\d-\d\d", when):
         a += ["-rtc", f"base={when}T12:00:00"]
@@ -90,5 +144,7 @@ def run(repo, when="now", wall=150):
 if __name__ == "__main__":
     if sys.argv[1] == "build":
         build()
+    elif sys.argv[1] == "scan":
+        print(json.dumps(scan(sys.argv[2]), indent=1))
     else:
         print(json.dumps(run(sys.argv[1], *(sys.argv[2:3] or ["now"])), indent=1))

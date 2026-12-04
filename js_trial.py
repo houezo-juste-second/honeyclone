@@ -43,10 +43,15 @@ def one(job):
     return title, name, when, r
 
 
-jobs = [("TRAP", n, f, w) for n, (f, w) in TRAPS.items()] + [("NORMAL", n, f, w) for n, f in NORMAL.items() for w in ("now", "skip")] + [("BROKEN", "missing tool", {"package.json": P(start="nodezz a.js")}, "now"), ("BROKEN", "nothing to run", {"README.md": "x"}, "now")]
-if len(sys.argv) > 1:
-    jobs = [j for j in jobs if j[1] in sys.argv[1:]]
-vm.build()
-with ThreadPoolExecutor(2) as ex:
-    for title, name, when, r in ex.map(one, jobs):
-        print(f"{title:7}{name:24}{when:11}{r['verdict']:13}{r['seconds']:6}s sent={r['secret_sent']} {r['output'].strip()[-110:]!r}", flush=True)
+def main():
+    jobs = [("TRAP", n, f, w) for n, (f, w) in TRAPS.items()] + [("NORMAL", n, f, w) for n, f in NORMAL.items() for w in ("now", "skip")] + [("BROKEN", "missing tool", {"package.json": P(start="nodezz a.js")}, "now"), ("BROKEN", "nothing to run", {"README.md": "x"}, "now")]
+    if len(sys.argv) > 1:
+        jobs = [j for j in jobs if j[1] in sys.argv[1:]]
+    vm.build()
+    with ThreadPoolExecutor(2) as ex:
+        for title, name, when, r in ex.map(one, jobs):
+            print(f"{title:7}{name:24}{when:11}{r['verdict']:13}{r['seconds']:6}s sent={r['secret_sent']} {r['output'].strip()[-110:]!r}", flush=True)
+
+
+if __name__ == "__main__":
+    main()
