@@ -22,7 +22,7 @@ def build():
     for l in ("bin", "lib", "lib64", "sbin"):
         os.symlink("usr/bin" if l == "sbin" else f"usr/{l}", f"{st}/{l}")
     os.symlink("bin", f"{st}/usr/sbin")
-    tools = "python3.12 dash bash cat cp ls mkdir rm chmod chown sleep echo env head tail grep sed find tar id uname hostname whoami date ip base64".split()
+    tools = "python3.12 dash bash cat cp ls mkdir rm chmod chown sleep echo env head tail grep sed find tar id uname hostname whoami date ip base64 ldd".split()
     libs = set()
     for t in tools:
         p = os.path.realpath(shutil.which(t))
@@ -43,6 +43,11 @@ def build():
     for so in os.listdir("/usr/lib/python3.12/lib-dynload"):
         libs.update(re.findall(r"(/\S+\.so\S*)", subprocess.run(["ldd", f"/usr/lib/python3.12/lib-dynload/{so}"], capture_output=True, text=True).stdout))
     libs.update(f"/lib/x86_64-linux-gnu/{x}" for x in ("libnss_files.so.2", "libnss_dns.so.2", "libresolv.so.2", "libgcc_s.so.1"))
+    # the base libraries of any Linux PC: native npm or Python packages need them
+    import glob
+    for name in ("libc.so.6", "libm.so.6", "libdl.so.2", "librt.so.1", "libpthread.so.0", "libutil.so.1", "libresolv.so.2",
+                 "libgcc_s.so.1", "libstdc++.so.6", "libz.so.1", "libanl.so.1", "libcrypt.so.1", "libnss_files.so.2", "libnss_dns.so.2"):
+        libs.update(glob.glob(f"/lib/x86_64-linux-gnu/{name}") + glob.glob(f"/usr/lib/x86_64-linux-gnu/{name}"))
     for l in libs:
         to = f"{st}/usr{l}" if not l.startswith("/usr") else st + l
         os.makedirs(os.path.dirname(to), exist_ok=True)
@@ -156,7 +161,7 @@ def boot(folder, when="now", wall=150):
 def boot_disk(disk, when="now", wall=150):
     tmp = tempfile.mkdtemp()
     jump = when == "jump"
-    a = ["unshare", "-Urn", "qemu-system-x86_64", "-nodefaults", "-no-user-config", "-display", "none", "-no-reboot", "-m", "1536", "-smp", "1" if when == "jump" else "2", "-net", "none",
+    a = ["unshare", "-Urn", "qemu-system-x86_64", "-nodefaults", "-no-user-config", "-display", "none", "-no-reboot", "-m", "1536", "-cpu", "max", "-smp", "1" if when == "jump" else "2", "-net", "none",
          "-sandbox", "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny",
          "-drive", f"file={DISK},format=raw,if=virtio,readonly=on", "-drive", f"file={disk},format=raw,if=virtio,readonly=on",
          "-kernel", KERNEL, "-serial", f"file:{tmp}/console", "-serial", "stdio",

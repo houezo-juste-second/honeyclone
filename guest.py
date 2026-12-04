@@ -39,28 +39,49 @@ def awake():
     return n
 
 
+def npm_modes(member, path):
+    """What npm does: safe paths, directories 755, files 644 or 755. Some
+    packages hold folders without write rights, which stop a plain unpack."""
+    member = tarfile.tar_filter(member, path)
+    return member.replace(mode=0o755 if member.isdir() or member.mode & 0o111 else 0o644, deep=False)
+
+
 def unpack(to):
-    """Opens the packed files, as the ordinary user, inside the machine."""
+    """Opens the packed files, as the ordinary user, inside the machine. One
+    broken package does not stop the others, but the test is then marked
+    as not complete."""
     os.mkdir(to)
     os.chown(to, 1000, 1000)
     pid = os.fork()
     if pid == 0:
+        bad = 0
         try:
             os.setgid(1000)
             os.setuid(1000)
             with tarfile.open("/run/repo/repo.tar") as t:
-                t.extractall(to, filter="tar")
+                t.extractall(to, filter=npm_modes)
             for n, place in enumerate(json.load(open("/run/repo/places.json"))):
                 d = f"{to}/{place}"
-                os.makedirs(d, exist_ok=True)
-                with tarfile.open(f"/run/repo/p{n}.tgz") as t:
-                    for i in t:
-                        if "/" in i.name:
-                            i.name = i.name.split("/", 1)[1]
-                            t.extract(i, d, filter="tar")
+                try:
+                    os.makedirs(d, exist_ok=True)
+                    with tarfile.open(f"/run/repo/p{n}.tgz") as t:
+                        for i in t:
+                            if "/" in i.name:
+                                i.name = i.name.split("/", 1)[1]
+                                t.extract(i, d, filter=npm_modes)
+                except (OSError, tarfile.TarError) as e:
+                    bad += 1
+                    print("package not unpacked:", place, type(e).__name__, file=sys.stderr)
+            for where, target in json.load(open("/run/repo/links.json")):
+                link = f"{to}/{where}"
+                try:
+                    os.makedirs(os.path.dirname(link), exist_ok=True)
+                    os.symlink(os.path.relpath(f"{to}/{target}", os.path.dirname(link)), link)
+                except OSError:
+                    bad += 1
             link_bins(to)
             install_wheels(os.path.dirname(to))
-            os._exit(0)
+            os._exit(1 if bad else 0)
         except BaseException:
             import traceback
             traceback.print_exc()
@@ -108,7 +129,10 @@ def install_wheels(home):
 
 
 def link_bins(to):
-    for d, dirs, files in os.walk(to + "/node_modules"):
+    """Every node_modules/.bin, also those of workspaces such as apps/web."""
+    for d, dirs, files in os.walk(to):
+        if ".git" in dirs:
+            dirs.remove(".git")
         up = os.path.dirname(d)
         if "package.json" in files and "/node_modules" in up and (up.endswith("node_modules") or os.path.basename(up).startswith("@")):
             p = room.load(d + "/package.json")

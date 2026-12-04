@@ -224,6 +224,7 @@ def packages(tar_path, out):
     Also tells what could not be brought: then the test is not complete."""
     raw = read(tar_path, "package.json")
     if raw is None:
+        json.dump([], open(out + "/links.json", "w"))
         return [], [], []
     notes, missing = [], []
     try:
@@ -240,11 +241,24 @@ def packages(tar_path, out):
         if lock["packages"]:
             notes.append("no usable lock file: versions chosen today")
     jobs = []
+    links = []
+    PLACE = r"(?:[\w.@~+-]+/)*node_modules/(?:@[\w.~+-]+/)?[\w.~+-]+"
     for where, p in lock["packages"].items():
-        if not where or not isinstance(p, dict) or p.get("link") or not fits(p):
+        if not where or not isinstance(p, dict):
+            continue
+        if p.get("link"):  # npm workspaces: node_modules/@me/web -> apps/web
+            target = str(p.get("resolved", ""))
+            if re.fullmatch(PLACE, where) and ".." not in where.split("/") and re.fullmatch(r"[\w.@~+-]+(/[\w.@~+-]+)*", target) and ".." not in target.split("/"):
+                links.append((where, target))
+            else:
+                missing.append("odd workspace link skipped")
+            continue
+        if "node_modules" not in where.split("/") and re.fullmatch(r"[\w.@~+-]+(/[\w.@~+-]+)*", where) and ".." not in where.split("/"):
+            continue  # a workspace folder: its code is already in the project
+        if not fits(p):
             continue
         url, sri = str(p.get("resolved", "")), str(p.get("integrity", ""))
-        if ".." in where.split("/") or not re.fullmatch(r"(?:[\w.@~+-]+/)*node_modules/(?:@[\w.~+-]+/)?[\w.~+-]+", where):
+        if ".." in where.split("/") or not re.fullmatch(PLACE, where):
             missing.append("odd package place skipped")
         elif not url.startswith(REGISTRY) or not re.search(r"sha512-[A-Za-z0-9+/=]+", sri):
             missing.append("not from the npm registry: " + re.sub(r"[^\w./:@-]", "?", url)[:80])
@@ -270,6 +284,7 @@ def packages(tar_path, out):
 
     with ThreadPoolExecutor(8) as ex:
         places = list(ex.map(one, enumerate(jobs)))
+    json.dump(links, open(out + "/links.json", "w"))
     return places, notes, sorted(set(missing))[:10]
 
 
