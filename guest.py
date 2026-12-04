@@ -43,6 +43,12 @@ def main():
     mount("proc", "/proc", "proc", 0, b"hidepid=2")
     if not os.path.exists("/dev/vdb"):
         mount("dev", "/dev", "devtmpfs")
+    for d in os.listdir("/dev"):  # leave only harmless devices to the code
+        if d not in ("null", "zero", "full", "random", "urandom", "vdb", "ttyS1", "console"):
+            try:
+                os.unlink(f"/dev/{d}")
+            except OSError:
+                pass
     for d in ("/tmp", "/home", "/run"):
         mount("tmp", d, "tmpfs", 6)  # nosuid, nodev
     os.chmod("/tmp", 0o1777)
