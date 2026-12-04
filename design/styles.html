@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baitroom: three styles</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Familjen+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Unbounded:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 16px/1.5 "IBM Plex Sans", system-ui, sans-serif; background: #e9e9ec; color: #1b1b1f; }
+  .pick { position: sticky; top: 0; z-index: 10; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 12px 20px; background: #fff; border-bottom: 1px solid #d9d9de; }
+  .pick p { margin-right: auto; font-size: 15px; }
+  .pick button { font: 600 15px "IBM Plex Sans", sans-serif; padding: 8px 16px; border: 1px solid #c9c9d0; border-radius: 999px; background: #fff; cursor: pointer; }
+  .pick button[aria-pressed="true"] { background: #1b1b1f; color: #fff; border-color: #1b1b1f; }
+  .pick button:focus-visible, input:focus-visible, .go:focus-visible { outline: 3px solid #4d7cff; outline-offset: 2px; }
+  .note { max-width: 1240px; margin: 20px auto 10px; padding: 0 20px; font-size: 15px; color: #45454d; }
+  .note b { color: #1b1b1f; }
+  .screen { display: none; max-width: 1240px; margin: 0 auto 40px; border-radius: 14px; overflow: hidden; box-shadow: 0 1px 0 #ccc; }
+  .screen.on { display: block; }
+  .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; }
+
+  /* ---------- A: glass room ---------- */
+  .a { background: #edf1f5; color: #0e1a2b; padding: 28px 36px 40px; }
+  .a nav { display: flex; align-items: center; gap: 28px; font-size: 15px; color: #5a6b80; }
+  .a .logo { font: 700 20px "Familjen Grotesk", sans-serif; color: #0e1a2b; margin-right: auto; display: flex; gap: 10px; align-items: center; }
+  .a .logo i { width: 22px; height: 22px; border: 2.5px solid #0e1a2b; border-radius: 5px; position: relative; }
+  .a .logo i::after { content: ""; position: absolute; inset: 5px; background: #ffb020; border-radius: 2px; }
+  .a .top { display: grid; grid-template-columns: 1fr 1.15fr; gap: 40px; margin-top: 48px; align-items: center; }
+  .a h1 { font: 700 clamp(40px, 5vw, 62px)/1.02 "Familjen Grotesk", sans-serif; letter-spacing: -0.02em; }
+  .a .lead { margin-top: 18px; font-size: 18px; color: #3d4c60; max-width: 30em; }
+  .a form { margin-top: 28px; display: flex; background: #fff; border: 1px solid #d5dde6; border-radius: 12px; padding: 6px; }
+  .a input { flex: 1; border: 0; font: 16px "IBM Plex Mono", monospace; padding: 12px; background: none; color: #0e1a2b; min-width: 0; }
+  .a .go { border: 0; border-radius: 8px; background: #0e1a2b; color: #fff; font: 600 16px "IBM Plex Sans", sans-serif; padding: 0 22px; cursor: pointer; }
+  .a .small { margin-top: 10px; font-size: 14px; color: #5a6b80; }
+  .room { position: relative; aspect-ratio: 1.25; background: #fff; border: 1px solid #d5dde6; border-radius: 18px; }
+  .room .wall { position: absolute; inset: 22px; border: 1.5px dashed #b8c4d2; border-radius: 12px; }
+  .room .tag { position: absolute; top: 34px; left: 40px; font-size: 13px; color: #5a6b80; }
+  .room .code { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 34%; background: #0e1a2b; color: #dfe7f1; border-radius: 10px; padding: 14px; font-size: 12px; line-height: 1.6; }
+  .room .code b { color: #ffb020; font-weight: 500; }
+  .bait { position: absolute; display: flex; align-items: center; gap: 8px; background: #f4f7fa; border: 1px solid #d5dde6; border-radius: 9px; padding: 8px 11px; font-size: 13px; }
+  .bait.hit { background: #fff4dc; border-color: #ffb020; box-shadow: 0 0 0 4px #ffb02033; }
+  .bait.hit::before { content: "touched"; position: absolute; top: -10px; right: 8px; background: #ffb020; color: #0e1a2b; font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: 4px; }
+  .b1 { top: 18%; right: 9%; } .b2 { bottom: 14%; right: 12%; } .b3 { bottom: 16%; left: 9%; } .b4 { top: 24%; left: 7%; }
+  .room svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .a .run { margin-top: 36px; display: grid; grid-template-columns: 1.15fr 1fr; gap: 24px; }
+  .panel { background: #fff; border: 1px solid #d5dde6; border-radius: 14px; padding: 22px 24px; }
+  .panel h2 { font: 700 19px "Familjen Grotesk", sans-serif; margin-bottom: 14px; }
+  .steps { list-style: none; padding: 0; }
+  .steps li { align-items: center; display: grid; grid-template-columns: 54px 1fr auto; gap: 12px; padding: 10px 0; border-top: 1px solid #edf1f5; font-size: 15px; align-items: center; }
+  .steps li:first-child { border-top: 0; }
+  .steps time { color: #5a6b80; font-size: 13px; }
+  .st { font-size: 13px; font-weight: 600; padding: 2px 9px; border-radius: 999px; }
+  .st.is-c { background: #ffb020; color: #0e1a2b; } .st.is-n { background: #e3f3ee; color: #1f6e5a; } .st.is-w { background: #edf1f5; color: #5a6b80; }
+  .verdict { background: #0e1a2b; color: #fff; border: 0; }
+  .verdict .big { font: 700 44px/1 "Familjen Grotesk", sans-serif; color: #ffb020; }
+  .verdict p { margin-top: 12px; color: #c9d4e2; }
+  .verdict .facts { margin-top: 16px; background: #1b2a40; border-radius: 8px; padding: 10px 12px; font-size: 13px; color: #fff; word-break: break-all; }
+  .wit { display: flex; gap: 8px; margin-top: 16px; align-items: center; font-size: 14px; color: #c9d4e2; }
+  .wit span { width: 26px; height: 26px; border-radius: 50%; background: #1f8a70; display: grid; place-items: center; color: #fff; font-size: 13px; }
+
+  /* ---------- B: cobalt ---------- */
+  .b { background: #2440f0; color: #fff; padding: 28px 40px 0; font-family: "Bricolage Grotesque", sans-serif; overflow: hidden; }
+  .b nav { display: flex; gap: 26px; align-items: center; font-size: 16px; }
+  .b .logo { font-weight: 800; font-size: 22px; margin-right: auto; }
+  .b .logo span { display: inline-block; width: 12px; height: 12px; background: #ff5a7a; border-radius: 50%; margin-left: 2px; }
+  .b nav a { color: #c9d1ff; text-decoration: none; }
+  .b h1 { margin-top: 64px; font-weight: 800; font-size: clamp(48px, 7.4vw, 104px); line-height: .92; letter-spacing: -0.035em; max-width: 11em; }
+  .b .lead { margin-top: 22px; font-size: 20px; color: #d6dcff; max-width: 34em; font-family: "IBM Plex Sans", sans-serif; }
+  .b form { margin-top: 34px; display: flex; max-width: 760px; background: #fff; border-radius: 16px; padding: 8px; }
+  .b input { flex: 1; border: 0; padding: 14px 16px; font: 17px "IBM Plex Mono", monospace; color: #0a1033; min-width: 0; }
+  .b .go { border: 0; border-radius: 10px; background: #0a1033; color: #fff; font: 700 17px "Bricolage Grotesque", sans-serif; padding: 0 26px; cursor: pointer; }
+  .b .result { margin: 56px -40px 0; background: #f4f6ff; color: #0a1033; padding: 40px 40px 44px; display: grid; grid-template-columns: 1.4fr 1fr; gap: 40px; }
+  .b .word { font-weight: 800; font-size: clamp(64px, 11vw, 150px); line-height: .85; letter-spacing: -0.045em; color: #ff3d6a; }
+  .b .what { margin-top: 16px; font: 18px "IBM Plex Sans", sans-serif; }
+  .b .what code { font: 500 16px "IBM Plex Mono", monospace; background: #ffe1e8; padding: 1px 6px; border-radius: 4px; }
+  .b .meta { margin-top: 18px; font: 14px "IBM Plex Mono", monospace; color: #4a5180; word-break: break-all; }
+  .b .side h3 { font-size: 20px; font-weight: 700; }
+  .b .bar { display: flex; gap: 6px; margin: 14px 0 6px; }
+  .b .bar i { flex: 1; height: 10px; border-radius: 5px; background: #d7dcff; }
+  .b .bar i.is-c { background: #ff3d6a; } .b .bar i.is-n { background: #2440f0; }
+  .b .side p { font: 15px "IBM Plex Sans", sans-serif; color: #4a5180; }
+  .b .feed { margin-top: 26px; border-top: 2px solid #0a1033; }
+  .b .feed div { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid #d7dcff; font: 15px "IBM Plex Sans", sans-serif; }
+  .b .feed b { color: #ff3d6a; }
+
+  /* ---------- C: soft night ---------- */
+  .c { background: radial-gradient(1200px 600px at 80% -10%, #3a2a55 0%, #231a33 55%); color: #efeaf8; padding: 28px 40px 44px; }
+  .c nav { display: flex; gap: 26px; align-items: center; font-size: 15px; color: #b6abc9; }
+  .c .logo { font: 700 19px "Unbounded", sans-serif; color: #efeaf8; margin-right: auto; }
+  .c .hero { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; margin-top: 56px; align-items: start; }
+  .c h1 { font: 500 clamp(34px, 4.4vw, 54px)/1.08 "Unbounded", sans-serif; letter-spacing: -0.02em; }
+  .c .lead { margin-top: 20px; font-size: 18px; color: #c7bdd9; }
+  .c form { margin-top: 28px; display: flex; gap: 8px; }
+  .c input { flex: 1; min-width: 0; background: #ffffff10; border: 1px solid #ffffff26; border-radius: 12px; padding: 14px; font: 15px "IBM Plex Mono", monospace; color: #fff; }
+  .c .go { border: 0; border-radius: 12px; background: #b9a6ff; color: #231a33; font: 600 16px "IBM Plex Sans", sans-serif; padding: 0 22px; cursor: pointer; }
+  .glass { background: #ffffff0d; border: 1px solid #ffffff1f; border-radius: 18px; padding: 24px; backdrop-filter: blur(6px); }
+  .c .live { display: grid; gap: 12px; }
+  .c .row { display: flex; align-items: center; gap: 14px; font-size: 15px; }
+  .c .dot { width: 12px; height: 12px; border-radius: 50%; background: #6d5f86; flex: none; }
+  .c .row.c1 .dot { background: #ffd15c; box-shadow: 0 0 0 6px #ffd15c22; }
+  .c .row.ok .dot { background: #8fe0c2; }
+  .c .row span:last-child { margin-left: auto; color: #b6abc9; font-size: 13px; }
+  .c .caught { margin-top: 18px; border-radius: 14px; background: #ffd15c; color: #231a33; padding: 20px; }
+  .c .caught strong { font: 700 28px "Unbounded", sans-serif; display: block; }
+  .c .caught p { margin-top: 6px; }
+  .c .chain { margin-top: 36px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .c .chain h3 { font: 500 16px "Unbounded", sans-serif; margin-bottom: 8px; }
+  .c .chain p { color: #c7bdd9; font-size: 15px; }
+  .c .chain .n { font: 700 34px "Unbounded", sans-serif; color: #b9a6ff; }
+
+  @media (max-width: 860px) {
+    .a, .b, .c { padding-left: 20px; padding-right: 20px; }
+    .a .top, .a .run, .b .result, .c .hero, .c .chain { grid-template-columns: 1fr; }
+    .b .result { margin-left: -20px; margin-right: -20px; padding-left: 20px; padding-right: 20px; }
+    nav a, .a nav span, .c nav span { display: none; }
+    .room { aspect-ratio: .78; } .room .code { width: 56%; } .bait { font-size: 11px; padding: 6px 8px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .bait.hit { animation: pulse 1.6s ease-out 1; }
+    @keyframes pulse { from { box-shadow: 0 0 0 0 #ffb020aa; } to { box-shadow: 0 0 0 4px #ffb02033; } }
+  }
+</style>
+</head>
+<body>
+<div class="pick" role="group" aria-label="Choose a style">
+  <p><b>Baitroom</b>, même écran en trois styles. Clique pour comparer.</p>
+  <button aria-pressed="true" data-s="a">A · Salle vitrée</button>
+  <button aria-pressed="false" data-s="b">B · Bleu franc</button>
+  <button aria-pressed="false" data-s="c">C · Nuit douce</button>
+</div>
+
+<p class="note" id="note-a"><b>A · Salle vitrée.</b> Clair et précis, comme un laboratoire. On voit la pièce : le code au centre, les faux secrets autour, et celui qui a été touché s'allume en orange. Inspire confiance aux organisateurs.</p>
+<p class="note" id="note-b" hidden><b>B · Bleu franc.</b> Audacieux, comme un produit moderne. Le verdict en lettres géantes est la chose dont on se souvient. Plus « startup », très visible en démo vidéo.</p>
+<p class="note" id="note-c" hidden><b>C · Nuit douce.</b> Sombre mais chaud, violet et jaune. Le suivi en direct est au centre, et la partie Gno (témoins, alerte publique) est bien mise en avant. Proche du monde web3.</p>
+
+<!-- A -->
+<section class="screen a on" id="a" aria-label="Style A">
+  <nav><div class="logo"><i></i>Baitroom</div><span>How it works</span><span>Alerts on Gno</span><span>For organizers</span></nav>
+  <div class="top">
+    <div>
+      <h1>Open unknown code here first.</h1>
+      <p class="lead">We run the project in a sealed machine full of fake keys and wallets. If it reaches for one, you know before it reaches yours.</p>
+      <form onsubmit="return false"><input aria-label="GitHub link" value="https://github.com/dev-hire/take-home-task"><button class="go">Test it</button></form>
+      <p class="small">No account. Your computer runs nothing from the project.</p>
+    </div>
+    <div class="room" aria-label="The bait room">
+      <div class="wall"></div><span class="tag">Sealed machine · no network card</span>
+      <svg viewBox="0 0 500 400" aria-hidden="true"><path d="M330 175 C 380 150, 400 120, 420 105" stroke="#ffb020" stroke-width="2.5" fill="none" stroke-dasharray="6 5"/></svg>
+      <div class="code mono">take-home-task/<br>├ package.json<br>├ <b>postinstall.js</b><br>└ src/</div>
+      <div class="bait b1 hit mono">🔑 wallet/seed.txt</div>
+      <div class="bait b2 mono">🗝 .ssh/id_ed25519</div>
+      <div class="bait b3 mono">☁ .aws/credentials</div>
+      <div class="bait b4 mono">🌐 Chrome logins</div>
+    </div>
+  </div>
+  <div class="run">
+    <div class="panel">
+      <h2>Five machines, five moments</h2>
+      <ol class="steps">
+        <li><time>0:21</time>Code fetched, 68 packages checked<span class="st is-n">done</span></li>
+        <li><time>0:29</time>Today<span class="st is-c">caught</span></li>
+        <li><time>—</time>Long waits cut short<span class="st is-w">skipped</span></li>
+        <li><time>—</time>Christmas 2026<span class="st is-w">skipped</span></li>
+        <li><time>—</time>June 2027 and January 2028<span class="st is-w">skipped</span></li>
+      </ol>
+    </div>
+    <div class="panel verdict">
+      <div class="big">Caught</div>
+      <p>This version read a fake wallet and tried to send it out, 8 seconds after install.</p>
+      <div class="facts mono">read:.config/wallet/seed.txt<br>code 72396b63115d…</div>
+      <div class="wit"><span>✓</span><span>✓</span><span>✓</span> 3 of 3 witnesses agree · public on Gno</div>
+    </div>
+  </div>
+</section>
+
+<!-- B -->
+<section class="screen b" id="b" aria-label="Style B">
+  <nav><div class="logo">baitroom<span></span></div><a href="#">How it works</a><a href="#">Alerts</a><a href="#">Organizers</a></nav>
+  <h1>Let the bait room open it first.</h1>
+  <p class="lead">Paste a repo. It runs in a sealed machine full of fake secrets. If it steals one, everyone on Gno can see it.</p>
+  <form onsubmit="return false"><input aria-label="GitHub link" value="https://github.com/dev-hire/take-home-task"><button class="go">Test it</button></form>
+  <div class="result">
+    <div>
+      <div class="word">Caught.</div>
+      <p class="what">It read <code>.config/wallet/seed.txt</code> and tried to send it to a server, during install.</p>
+      <p class="meta">code 72396b63115d · fetched in 21 s · verdict in 29 s</p>
+    </div>
+    <div class="side">
+      <h3>Witnesses</h3>
+      <div class="bar"><i class="is-c"></i><i class="is-c"></i><i class="is-c"></i><i></i><i></i></div>
+      <p>3 of 5 saw the same thing, each on their own. The alert is now public and nobody can erase it.</p>
+      <div class="feed">
+        <div><span>web3-bounty-starter</span><b>caught</b></div>
+        <div><span>defi-dashboard-v2</span><b>caught</b></div>
+        <div><span>nft-mint-template</span><span>nothing seen</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- C -->
+<section class="screen c" id="c" aria-label="Style C">
+  <nav><div class="logo">baitroom</div><span>How it works</span><span>Alerts on Gno</span><span>Organizers</span></nav>
+  <div class="hero">
+    <div>
+      <h1>Unknown repo? Let the bait room open it.</h1>
+      <p class="lead">A sealed machine, fake keys and wallets everywhere. If the code touches one, three witnesses confirm it on Gno.</p>
+      <form onsubmit="return false"><input aria-label="GitHub link" value="github.com/dev-hire/take-home-task"><button class="go">Test it</button></form>
+    </div>
+    <div class="glass">
+      <div class="live">
+        <div class="row ok"><span class="dot"></span>Code fetched · 68 packages checked<span>0:21</span></div>
+        <div class="row c1"><span class="dot"></span>Machine 1 · today<span>0:29</span></div>
+        <div class="row"><span class="dot"></span>Machine 2 · long waits cut short<span>stopped</span></div>
+      </div>
+      <div class="caught"><strong>Caught</strong><p>Read a fake wallet during install, then tried to send it.</p></div>
+    </div>
+  </div>
+  <div class="chain">
+    <div class="glass"><div class="n">1</div><h3>Run</h3><p>Five machines at five dates. Hidden waits are cut short.</p></div>
+    <div class="glass"><div class="n">2</div><h3>Agree</h3><p>Three witnesses seal the same answer before anyone can copy.</p></div>
+    <div class="glass"><div class="n">3</div><h3>Block</h3><p>A hackathon desk on Gno refuses the project at once.</p></div>
+  </div>
+</section>
+
+<script>
+  const btns = document.querySelectorAll(".pick button");
+  btns.forEach(b => b.addEventListener("click", () => {
+    btns.forEach(x => x.setAttribute("aria-pressed", x === b));
+    document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === b.dataset.s));
+    document.querySelectorAll(".note").forEach(n => n.hidden = n.id !== "note-" + b.dataset.s);
+  }));
+</script>
+</body>
+</html>
