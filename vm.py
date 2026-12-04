@@ -84,27 +84,58 @@ def run(repo, when="now", wall=150):
         shutil.rmtree(out)
 
 
-def scan(source):
-    """Brings the code once, then tests it in several machines, at several dates."""
+def machines():
+    """Machines at the same time, each one may use 1.5 GB. Default 1: inside
+    WSL, the free memory of Windows cannot be seen, and a PC with 8 GB
+    already ran short with two. A bigger server sets BR_MACHINES."""
+    return max(1, min(4, int(os.environ.get("BR_MACHINES", "1"))))
+
+
+def scan(source, on_pass=None):
+    """Brings the code once, then tests it in several machines, at several
+    dates. on_pass(name, result) is called as soon as each machine ends, so a
+    page can show "caught" after the first one, without waiting for all."""
     t = time.time()
-    out = tempfile.mkdtemp()
+    out, disk, runs = tempfile.mkdtemp(), None, {}
     try:
         info = fetch.bring(source, out)
-        with ThreadPoolExecutor(int(os.environ.get("BR_MACHINES", "2"))) as ex:
-            runs = {}
+        disk = pack(out)
+        if on_pass:
+            on_pass("fetched", {"seconds": round(time.time() - t, 1), **info})
+
+        def one(w):
+            if any(r["verdict"] == "CAUGHT" for r in list(runs.values())):
+                return None  # already caught: no need to wait for more machines
+            r = boot_disk(disk, w, 170)
+            runs[w] = r
+            if on_pass:
+                on_pass(w, r)
+            return r
+
+        with ThreadPoolExecutor(machines()) as ex:
             for group in (PASSES[:2], PASSES[2:]):
-                runs.update(zip(group, ex.map(lambda w: boot(out, w, 170), group)))
+                list(ex.map(one, group))
                 if any(r["verdict"] == "CAUGHT" for r in runs.values()):
                     break
     except fetch.Refused as e:
         return {"verdict": "NOT TESTED", "why": str(e), "seconds": round(time.time() - t, 1)}
     finally:
         shutil.rmtree(out)
+        if disk:
+            shutil.rmtree(os.path.dirname(disk))
     v = [r["verdict"] for r in runs.values()]
     worst = "CAUGHT" if "CAUGHT" in v else "NOTHING SEEN" if set(v) == {"NOTHING SEEN"} and len(v) == len(PASSES) and not info["missing"] else "NOT TESTED"
     opened = sorted({o for r in runs.values() for o in r["opened"]})
     facts = ",".join("read:" + o.lower().replace(" ", "-") for o in opened) or ("sent:bait" if worst == "CAUGHT" else "none")
     return {"verdict": worst, "facts": facts, "why": "; ".join(info["notes"] + info["missing"]), **info, "passes": runs, "seconds": round(time.time() - t, 1)}
+
+
+def pack(folder):
+    """One read-only disk with the code, shared by every machine of a scan."""
+    os.chmod(folder, 0o755)  # the ordinary user of the machine must read it
+    disk = tempfile.mkdtemp() + "/repo.sq"
+    subprocess.run(["mksquashfs", folder, disk, "-noappend", "-all-root", "-quiet", "-comp", "lz4"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return disk
 
 
 PASSES = ["now", "skip", "2026-12-25", "2027-06-01", "2028-01-05"]
@@ -114,10 +145,15 @@ def boot(folder, when="now", wall=150):
     """when: now; skip = long sleeps are cut short, even of many days;
     jump = idle time is skipped, so a long sleep ends at once; or a date. The
     report comes from inside, so it is never trusted to say "safe"."""
+    disk = pack(folder)
+    try:
+        return boot_disk(disk, when, wall)
+    finally:
+        shutil.rmtree(os.path.dirname(disk))
+
+
+def boot_disk(disk, when="now", wall=150):
     tmp = tempfile.mkdtemp()
-    os.chmod(folder, 0o755)  # the ordinary user of the machine must read it
-    disk = tmp + "/repo.sq"
-    subprocess.run(["mksquashfs", folder, disk, "-noappend", "-all-root", "-quiet", "-comp", "lz4"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     jump = when == "jump"
     a = ["unshare", "-Urn", "qemu-system-x86_64", "-nodefaults", "-no-user-config", "-display", "none", "-no-reboot", "-m", "1536", "-smp", "1" if when == "jump" else "2", "-net", "none",
          "-sandbox", "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny",

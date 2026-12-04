@@ -65,6 +65,13 @@ def commands(repo):
                  ("Makefile", "make"), ("go.mod", "go test -mod=mod ./... ; go run ."), ("gnowork.toml", "gno test ./..."), ("gnomod.toml", "gno test .")):
         if os.path.exists(os.path.join(repo, f)):
             out.append((repo, c))
+    # Python tests, with the packages brought before (see pyfetch.py)
+    site = os.path.dirname(repo) + "/.local/lib/python3.12/site-packages"
+    tests = [d for d in ("tests", "test", "testing") if os.path.isdir(os.path.join(repo, d))]
+    if os.path.isdir(site + "/pytest") or os.path.isdir(site + "/_pytest"):
+        out.append((repo, "python3 -m pytest -q -p no:cacheprovider"))
+    elif tests:
+        out.append((repo, f"python3 -m unittest discover -t . -s {tests[0]}"))
     return out[:400]
 
 

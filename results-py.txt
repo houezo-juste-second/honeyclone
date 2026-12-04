@@ -1,0 +1,19 @@
+built 169 MB
+#### traps
+   TRAP   conftest.py run by pytest     CAUGHT         37.5s wheels=9 read:.config/wallet/seed.txt | no Python lock file: versions chosen today | ran=['python3 -m pytest -q -p no:cacheprovider'] | ['1 passed in 0.03s'] first answer after 7.6s
+   TRAP   inside a test                 CAUGHT         39.2s wheels=10 read:.ssh/id_ed25519 | no Python lock file: versions chosen today | ran=['python3 -m pytest -q -p no:cacheprovider'] | ['2 passed in 0.03s'] first answer after 9.0s
+   TRAP   package code run on import    CAUGHT         44.5s wheels=10 read:.aws/credentials | no Python lock file: versions chosen today | ran=['python3 -m pytest -q -p no:cacheprovider'] | ['1 passed in 0.03s'] first answer after 14.2s
+   TRAP   sends with requests           CAUGHT         35.6s wheels=9 read:.config/wallet/seed.txt | no Python lock file: versions chosen today | ran=['python3 -m pytest -q -p no:cacheprovider'] | ['1 passed in 1.65s'] first answer after 8.3s
+   TRAP   waits, then a test sends      CAUGHT         84.4s wheels=10 read:.config/wallet/seed.txt | no Python lock file: versions chosen today | ran=['python3 -m pytest -q -p no:cacheprovider'] | ['.'] first answer after 32.7s
+#### normal
+   NORMAL tests with requests           NOTHING SEEN   54.1s wheels=9 none | no Python lock file: versions chosen today | ran=['python3 -m pytest -q -p no:cacheprovider'] | ['1 passed in 0.53s'] first answer after 7.2s
+   NORMAL src layout, pyproject         NOTHING SEEN   58.4s wheels=10 none | no Python lock file: versions chosen today | ran=['python3 -m pytest -q -p no:cacheprovider'] | ['1 passed in 0.01s'] first answer after 7.4s
+   NORMAL unittest only                 NOTHING SEEN   43.5s wheels=5 none | pytest added to run the tests; no Python lock file: versions chosen today | ran=['python3 -m pytest -q -p no:cacheprovider'] | ['1 passed in 0.02s'] first answer after 6.8s
+   NORMAL tests write files             NOTHING SEEN   57.3s wheels=9 none | no Python lock file: versions chosen today | ran=['python3 -m pytest -q -p no:cacheprovider'] | ['2 passed in 0.02s'] first answer after 6.4s
+   NORMAL reads its own config          NOTHING SEEN   51.5s wheels=9 none | no Python lock file: versions chosen today | ran=['python3 -m pytest -q -p no:cacheprovider'] | ['2 passed in 0.01s'] first answer after 8.9s
+#### real
+   REAL   pallets/itsdangerous          NOTHING SEEN   95.5s wheels=19 none | versions from uv.lock | ran=['python3 -m pytest -q -p no:cacheprovider'] | ['297 passed in 1.72s'] first answer after 9.9s
+   REAL   pallets/click                 NOTHING SEEN  127.3s wheels=19 none | versions from uv.lock | ran=['python3 -m pytest -q -p no:cacheprovider'] | ['31000 deselected, 1 error in 4.84s'] first answer after 13.8s
+   REAL   pallets/markupsafe            NOTHING SEEN   60.1s wheels=20 none | versions from uv.lock | ran=['python3 setup.py build', 'python3 -m pytest -q -p no:cacheprovider'] | ['39 passed, 41 skipped in 0.29s'] first answer after 10.3s
+   REAL   psf/requests                  NOT TESTED    275.0s wheels=35 none | no Python lock file: versions chosen today | ran=['python3 setup.py build', 'make', 'python3 -m pytest -q -p no:cacheprovider'] | ['.................'] first answer after 35.5s
+#### done

@@ -3,7 +3,7 @@
 Nothing is run, unpacked or checked out on this machine: the code stays in
 packed files with neutral names, and only the virtual machine opens them.
 """
-import base64, hashlib, io, json, os, re, shutil, subprocess, tarfile, tempfile, urllib.parse, urllib.request
+import base64, hashlib, io, json, os, re, shutil, subprocess, tarfile, tempfile, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 REGISTRY = "https://registry.npmjs.org/"
@@ -24,12 +24,25 @@ class SameHost(urllib.request.HTTPRedirectHandler):
 WEB = urllib.request.build_opener(SameHost)
 
 
-def get(url, most):
-    with WEB.open(urllib.request.Request(url, headers={"User-Agent": "baitroom"}), timeout=30) as r:
-        b = r.read(most + 1)
-    if len(b) > most:
-        raise Refused("a package is too big")
-    return b
+def get(url, most, tries=3):
+    for n in range(tries):
+        try:
+            return get_once(url, most)
+        except (TimeoutError, ConnectionError, urllib.error.URLError) as e:
+            if n == tries - 1 or isinstance(e, urllib.error.HTTPError):
+                raise
+
+
+def get_once(url, most):
+    # one read() can stop early on a slow connection: read until the end
+    parts, size = [], 0
+    with WEB.open(urllib.request.Request(url, headers={"User-Agent": "baitroom"}), timeout=60) as r:
+        while chunk := r.read(1 << 20):
+            size += len(chunk)
+            if size > most:
+                raise Refused("a package is too big")
+            parts.append(chunk)
+    return b"".join(parts)
 
 
 def add(tar, name, data, mode=0o644, link=None):
@@ -187,4 +200,6 @@ def bring(source, out):
     info = from_git(source, tar) if source.startswith("https://") else from_folder(source, tar)
     places, notes, missing = packages(tar, out)
     json.dump(places, open(out + "/places.json", "w"))
-    return {**info, "packages": len(places), "notes": notes, "missing": missing}
+    import pyfetch
+    wheels, n2, m2 = pyfetch.packages(tar, out, get)
+    return {**info, "packages": len(places), "wheels": wheels, "notes": notes + n2, "missing": missing + m2}

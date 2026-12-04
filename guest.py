@@ -4,7 +4,7 @@ as an ordinary user, writes one JSON line on the second serial port, stops."""
 import os, sys
 os.environ["PATH"] = "/usr/sbin:/usr/bin:/sbin:/bin"
 sys.path.insert(0, "/")
-import ctypes, json, tarfile, resource, shutil, signal, subprocess, time
+import configparser, ctypes, json, tarfile, zipfile, resource, shutil, signal, subprocess, time
 import room, skip, socket
 
 libc = ctypes.CDLL(None, use_errno=True)
@@ -59,12 +59,52 @@ def unpack(to):
                             i.name = i.name.split("/", 1)[1]
                             t.extract(i, d, filter="tar")
             link_bins(to)
+            install_wheels(os.path.dirname(to))
             os._exit(0)
         except BaseException:
             import traceback
             traceback.print_exc()
             os._exit(1)
     return os.waitpid(pid, 0)[1] == 0
+
+
+def install_wheels(home):
+    """What "pip install" does with a wheel: unzip it and write the commands."""
+    site, bins = f"{home}/.local/lib/python3.12/site-packages", f"{home}/.local/bin"
+    os.makedirs(site, exist_ok=True)
+    os.makedirs(bins, exist_ok=True)
+    for n, _ in enumerate(json.load(open("/run/repo/wheels.json"))):
+        with zipfile.ZipFile(f"/run/repo/w{n}.whl") as z:
+            for i in z.infolist():
+                parts = i.filename.split("/")
+                if i.filename.startswith("/") or ".." in parts or i.is_dir():
+                    continue
+                script = False
+                if parts[0].endswith(".data") and len(parts) > 2:
+                    to = {"purelib": site, "platlib": site, "scripts": bins}.get(parts[1])
+                    if not to:
+                        continue
+                    script, target = parts[1] == "scripts", to + "/" + "/".join(parts[2:])
+                else:
+                    target = site + "/" + i.filename
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                data = z.read(i)
+                if script and data.startswith(b"#!python"):
+                    data = b"#!/usr/bin/python3" + data[8:]
+                open(target, "wb").write(data)
+                if script:
+                    os.chmod(target, 0o755)
+            for f in z.namelist():
+                if f.endswith(".dist-info/entry_points.txt") and f.count("/") == 1:
+                    c = configparser.ConfigParser(interpolation=None)
+                    c.read_string(z.read(f).decode("utf-8", "replace"))
+                    for name, target in (c.items("console_scripts") if c.has_section("console_scripts") else []):
+                        mod, _, fn = target.partition(":")
+                        fn = fn.split("[")[0].strip()
+                        path = bins + "/" + os.path.basename(name)
+                        if mod.strip() and fn:
+                            open(path, "w").write(f"#!/usr/bin/python3\nimport sys\nfrom {mod.strip()} import {fn.split('.')[0]}\nsys.exit({fn}())\n")
+                            os.chmod(path, 0o755)
 
 
 def link_bins(to):
@@ -112,7 +152,7 @@ def main():
     complete = unpack(root + "/repo")
     cmds, watch, net = room.commands(root + "/repo"), room.Watch(root), room.Net()
     watch.start()
-    env = {"HOME": root, "USER": "awa", "PATH": root + "/repo/node_modules/.bin:/usr/go/bin:/usr/bin:/bin", "GNOROOT": "/usr/gno", "GOFLAGS": "-mod=mod", "GOPROXY": "off", "GOCACHE": "/tmp/gocache", "GOTOOLCHAIN": "local", "CGO_ENABLED": "0", "CI": "", "LANG": "C.UTF-8"}
+    env = {"HOME": root, "USER": "awa", "PYTHONPATH": root + "/repo:" + root + "/repo/src", "PATH": root + "/.local/bin:" + root + "/repo/node_modules/.bin:/usr/go/bin:/usr/bin:/bin", "GNOROOT": "/usr/gno", "GOFLAGS": "-mod=mod", "GOPROXY": "off", "GOCACHE": "/tmp/gocache", "GOTOOLCHAIN": "local", "CGO_ENABLED": "0", "CI": "", "LANG": "C.UTF-8"}
     if cmdline.get("room.skip") == "1":
         env["NODE_OPTIONS"] = "--require=/usr/lib/clock.cjs"
     clocks, failed, ran, short = [], not cmds or not complete, 0, False
