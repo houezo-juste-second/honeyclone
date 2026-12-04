@@ -108,7 +108,7 @@ function finish(s) {
   $("go").textContent = "Test it";
   if (r.tree) {
     $("facts").hidden = false;
-    $("facts").textContent = `${r.facts}\ncode ${r.tree}`;
+    $("facts").textContent = r.verdict === "CAUGHT" ? `${r.facts}\ncode ${r.tree}` : `code ${r.tree}`;
   }
   const notes = [r.why].filter(Boolean).join(" ");
   $("notes").hidden = !notes;
