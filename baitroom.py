@@ -25,6 +25,10 @@ def main(source, private=False):
 
     def step(name, r):
         t = round(time.time() - start)
+        if name == "progress":
+            if r["done"] % 100 == 0 or r["done"] == r["total"]:
+                print(f"[{t:3}s] packages downloaded and checked: {r['done']} of {r['total']}", flush=True)
+            return
         if name == "fetched":
             extra = f", {r['packages']} npm and {r['wheels']} Python packages checked" if r.get("packages") or r.get("wheels") else ""
             print(f"[{t:3}s] code fetched{', fingerprint ' + r['tree'][:12] if r.get('tree') else ''}{extra}", flush=True)

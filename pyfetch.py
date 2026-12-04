@@ -422,10 +422,13 @@ def packages(tar_path, out, get):
         if lines:
             notes.append("no Python lock file: versions chosen today")
 
+    import fetch, hashlib
+    count = fetch.Counter(len(files))
+
     def one(a):
         n, (name, url, sha) = a
-        import hashlib
-        b = get(url, 100 << 20)
+        b = fetch.cached("pypi", sha, url, 100 << 20, lambda b: hashlib.sha256(b).hexdigest() == sha)
+        count.tick()
         if hashlib.sha256(b).hexdigest() != sha:
             from fetch import Refused
             raise Refused("a Python package does not match its fingerprint: " + name)

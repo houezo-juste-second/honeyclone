@@ -98,7 +98,7 @@ def scan(source, on_pass=None, private=False):
     t = time.time()
     out, disk, runs = tempfile.mkdtemp(), None, {}
     try:
-        info = fetch.bring(source, out, private)
+        info = fetch.bring(source, out, private, progress=(lambda d, n: on_pass("progress", {"done": d, "total": n})) if on_pass else None)
         disk = pack(out)
         if on_pass:
             on_pass("fetched", {"seconds": round(time.time() - t, 1), **info})
@@ -106,7 +106,8 @@ def scan(source, on_pass=None, private=False):
         def one(w):
             if any(r["verdict"] == "CAUGHT" for r in list(runs.values())):
                 return None  # already caught: no need to wait for more machines
-            r = boot_disk(disk, w, 170)
+            # unpacking many packages inside the machine takes time too
+            r = boot_disk(disk, w, 170 + int(0.3 * (info["packages"] + info["wheels"])))
             runs[w] = r
             if on_pass:
                 on_pass(w, r)

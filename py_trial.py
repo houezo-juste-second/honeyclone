@@ -37,7 +37,7 @@ def go(title, name, source, good):
     d = trial.write(source) if isinstance(source, dict) else None
     first, start = [], time.time()
     try:
-        r = vm.scan(d or source, on_pass=lambda w, x: first.append(round(time.time() - start, 1)) if w != "fetched" and not first else None)
+        r = vm.scan(d or source, on_pass=lambda w, x: first.append(round(time.time() - start, 1)) if w not in ("fetched", "progress") and not first else None)
     except Exception as e:
         r = {"verdict": "ERROR", "seconds": 0, "why": repr(e)[:200]}
     if d:

@@ -42,6 +42,9 @@ def work(sid, source, private):
 
     def step(name, r):
         e = {"t": round(time.time() - start, 1), "step": name}
+        if name == "progress":
+            s["progress"] = r
+            return
         if name == "fetched":
             e |= {k: r.get(k) for k in ("tree", "packages", "wheels", "files", "missing", "notes")}
         else:
@@ -50,6 +53,9 @@ def work(sid, source, private):
 
     try:
         s["result"] = short(vm.scan(source, on_pass=step, private=private))
+    except (TimeoutError, OSError) as e:
+        traceback.print_exc()
+        s["result"] = {"verdict": "NOT TESTED", "why": "the download was too slow or was cut. Try again: packages already downloaded are kept, so it will go faster."}
     except Exception as e:
         traceback.print_exc()
         s["result"] = {"verdict": "NOT TESTED", "why": "the room failed: " + type(e).__name__}
@@ -95,7 +101,7 @@ class Page(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/scan/([0-9a-f]{16})", self.path)
         if m and m[1] in scans:
             s = scans[m[1]]
-            return self.send(200, {"source": s["source"], "private": s["private"], "events": s["events"], "done": s["done"], "result": s.get("result")})
+            return self.send(200, {"source": s["source"], "private": s["private"], "events": s["events"], "progress": s.get("progress"), "done": s["done"], "result": s.get("result")})
         self.send(404, {"error": "not found"})
 
     def do_POST(self):

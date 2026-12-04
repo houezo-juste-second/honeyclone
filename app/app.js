@@ -73,7 +73,8 @@ function draw(s, start) {
     const name = s.source.split(/[/:]/).filter(Boolean).pop() || "project";
     showCode(name.replace(/\.git$/, ""), fetched.files || []);
   } else {
-    steps.append(step("…", "Fetching the code and its packages", "run", "working"));
+    const p = s.progress;
+    steps.append(step("…", p ? `Downloading packages: ${p.done} of ${p.total}` : "Fetching the code and its packages", "run", "working"));
   }
   const opened = [];
   let running = !!fetched && !s.done;
@@ -97,7 +98,7 @@ function draw(s, start) {
   const v = s.done ? s.result.verdict : first ? "CAUGHT" : "WAIT";
   $("verdict").dataset.v = v;
   $("word").textContent = WORD[v] || "Testing…";
-  $("say").textContent = SAY[v] || (fetched ? "A machine is running the project with fake secrets." : "Fetching the code. Nothing runs on this computer.");
+  $("say").textContent = SAY[v] || (fetched ? "A machine is running the project with fake secrets." : s.progress && s.progress.total > 200 ? `A big project: ${s.progress.total} packages to download and check. The first time can take several minutes; the next tests reuse them.` : "Fetching the code. Nothing runs on this computer.");
   if (s.done) finish(s);
 }
 

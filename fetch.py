@@ -16,6 +16,39 @@ class Refused(Exception):
     pass
 
 
+CACHE = os.path.expanduser("~/.baitroom-cache")
+PROGRESS = {"fn": None}  # set by bring(): called as fn(done, total)
+
+
+def cached(kind, key, url, most, check):
+    """Downloads a package once and keeps it. The fingerprint is checked again
+    each time, so a changed file in the cache is never used."""
+    path = f"{CACHE}/{kind}/{hashlib.sha256(key.encode()).hexdigest()}"
+    try:
+        b = open(path, "rb").read()
+        if check(b):
+            return b
+    except OSError:
+        pass
+    b = get(url, most)
+    if check(b):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path + ".part", "wb").write(b)
+        os.replace(path + ".part", path)
+    return b
+
+
+class Counter:
+    def __init__(self, total):
+        self.total, self.done, self.lock = total, 0, __import__("threading").Lock()
+
+    def tick(self):
+        with self.lock:
+            self.done += 1
+            if PROGRESS["fn"] and (self.done % 10 == 0 or self.done == self.total):
+                PROGRESS["fn"](self.done, self.total)
+
+
 class SameHost(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a):
         raise Refused("the npm registry sent us elsewhere")
@@ -24,7 +57,7 @@ class SameHost(urllib.request.HTTPRedirectHandler):
 WEB = urllib.request.build_opener(SameHost)
 
 
-def get(url, most, tries=3):
+def get(url, most, tries=4):
     for n in range(tries):
         try:
             return get_once(url, most)
@@ -221,9 +254,12 @@ def packages(tar_path, out):
         raise Refused("too many packages")
     total = [0]
 
+    count = Counter(len(jobs))
+
     def one(a):
         n, (where, url, sha) = a
-        b = get(url, 80 << 20)
+        b = cached("npm", sha, url, 80 << 20, lambda b: base64.b64encode(hashlib.sha512(b).digest()).decode() == sha)
+        count.tick()
         total[0] += len(b)
         if total[0] > MAX_ALL:
             raise Refused("the packages are too big")
@@ -237,8 +273,10 @@ def packages(tar_path, out):
     return places, notes, sorted(set(missing))[:10]
 
 
-def bring(source, out, private=False):
-    """source: git link or folder. Fills the folder `out` for the machine."""
+def bring(source, out, private=False, progress=None):
+    """source: git link or folder. Fills the folder `out` for the machine.
+    progress(done, total) is called while packages are downloaded."""
+    PROGRESS["fn"] = progress
     tar = out + "/repo.tar"
     info = from_git(source, tar, private) if re.match(r"(https://|git@)", source) else from_folder(source, tar)
     with tarfile.open(tar) as t:
