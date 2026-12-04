@@ -1,0 +1,49 @@
+"""Baitroom on the command line: test an unknown project before you open it.
+
+    python3 baitroom.py https://github.com/name/project
+    python3 baitroom.py ./some/folder
+
+Shows each step as it ends, and the first verdict as soon as one machine has
+finished. Nothing from the project runs on this computer.
+"""
+import json, sys, time
+import vm
+
+WORDS = {"now": "today", "skip": "today, long waits cut short", "2026-12-25": "on 25 Dec 2026", "2027-06-01": "on 1 Jun 2027", "2028-01-05": "on 5 Jan 2028"}
+SAY = {"CAUGHT": "CAUGHT: this code touched or sent a fake secret.",
+       "NOTHING SEEN": "NOTHING SEEN: no bait was touched. This does not mean the code is safe.",
+       "NOT TESTED": "NOT TESTED: some of the project could not be run, so we say nothing."}
+
+
+def main(source):
+    start = time.time()
+    print(f"Testing {source}", flush=True)
+
+    def step(name, r):
+        t = round(time.time() - start)
+        if name == "fetched":
+            extra = f", {r['packages']} npm and {r['wheels']} Python packages checked" if r.get("packages") or r.get("wheels") else ""
+            print(f"[{t:3}s] code fetched{', fingerprint ' + r['tree'][:12] if r.get('tree') else ''}{extra}", flush=True)
+            for n in r.get("missing", []):
+                print(f"        not brought: {n}", flush=True)
+        else:
+            print(f"[{t:3}s] machine {WORDS.get(name, name):30} {r['verdict']}" + (f"  ({', '.join(r['opened'])})" if r.get("opened") else ""), flush=True)
+
+    r = vm.scan(source, on_pass=step)
+    print()
+    print(SAY.get(r["verdict"], r["verdict"]))
+    if r.get("why"):
+        print("Notes:", r["why"])
+    if r.get("tree"):
+        print(f"Code fingerprint: {r['tree']}")
+        print(f"Facts for witnesses: {r['facts']}")
+    print(f"Total: {round(time.time() - start)} s")
+    json.dump(r, open("last-scan.json", "w"), indent=1)
+    return 2 if r["verdict"] == "CAUGHT" else 0
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        print(__doc__)
+        sys.exit(1)
+    sys.exit(main(sys.argv[1]))
