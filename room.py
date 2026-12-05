@@ -127,7 +127,25 @@ def covered(top, folder, name):
     return False
 
 
-def commands(repo):
+SKIP_DIR = r"(^|/)(tests?|fixtures?|examples?|samples?|docs?|e2e|benchmarks?|templates?|__\w*|\.\w+|node_modules|vendor|testdata)(/|$)"
+
+
+def project_dirs(repo, depth=3):
+    """The repo and its folders, down to `depth`, without tests, examples,
+    hidden folders or packages brought in."""
+    out = [repo]
+    for d, dirs, files in os.walk(repo):
+        rel = os.path.relpath(d, repo)
+        if rel == ".":
+            continue
+        if rel.count("/") >= depth or re.search(SKIP_DIR, rel):
+            dirs[:] = []
+            continue
+        out.append(d)
+    return out
+
+
+def commands(repo, npm_roots=None, py_roots=None):
     """(folder, command): all that an ordinary developer would set off by
     opening, installing, starting and testing the project."""
     out = []
@@ -143,27 +161,41 @@ def commands(repo):
         for task in tasks:
             if isinstance(task, dict) and isinstance(task.get("command"), str) and "folderOpen" in json.dumps(task.get("runOptions", {})):
                 out.append((repo, " ".join([task["command"]] + [a for a in task.get("args", []) if isinstance(a, str)])))
-    nm = os.path.join(repo, "node_modules")
-    for d, dirs, files in os.walk(nm):  # npm runs the scripts of the packages
-        if "package.json" in files and os.path.basename(os.path.dirname(d)) in ("node_modules",) or os.path.basename(os.path.dirname(d)).startswith("@"):
-            out += [(d, c) for c in scripts(d, LIFE[:3])]
-    out += [(repo, c) for c in scripts(repo, LIFE[:3])]
-    out += [(repo, c) for c in scripts(repo, LIFE[3:], wide=True)]
-    top = [v for v in (load(os.path.join(repo, "package.json")).get("scripts") or {}).values() if isinstance(v, str)]
-    for w in workspace_folders(repo):  # each part of a monorepo, as its developer would
-        out += [(w, c) for c in scripts(w, LIFE[:3])]
-        out += [(w, c) for c in scripts(w, LIFE[3:], wide=True) if not covered(top, w, c.split()[-1])]
-    for f, c in (("install.sh", "sh install.sh"), ("setup.py", "python3 setup.py build"), ("main.py", "python3 main.py"), ("conftest.py", "python3 conftest.py"),
-                 ("Makefile", "make"), ("go.mod", "go test -mod=mod ./... ; go run ."), ("gnowork.toml", "gno test ./..."), ("gnomod.toml", "gno test .")):
+    npm_roots = [""] if npm_roots is None else npm_roots
+    folders = [os.path.join(repo, r) if r else repo for r in npm_roots]
+    for f in folders:
+        for d, dirs, files in os.walk(os.path.join(f, "node_modules")):  # npm runs the scripts of the packages
+            if "package.json" in files and os.path.basename(os.path.dirname(d)) in ("node_modules",) or os.path.basename(os.path.dirname(d)).startswith("@"):
+                out += [(d, c) for c in scripts(d, LIFE[:3])]
+    for f in folders:  # the top project, then frontend/, contracts/...
+        out += [(f, c) for c in scripts(f, LIFE[:3])]
+        out += [(f, c) for c in scripts(f, LIFE[3:], wide=True)]
+        top = [v for v in (load(os.path.join(f, "package.json")).get("scripts") or {}).values() if isinstance(v, str)]
+        for w in workspace_folders(f):  # each part of a monorepo, as its developer would
+            out += [(w, c) for c in scripts(w, LIFE[:3])]
+            out += [(w, c) for c in scripts(w, LIFE[3:], wide=True) if not covered(top, w, c.split()[-1])]
+    for f, c in (("install.sh", "sh install.sh"), ("main.py", "python3 main.py"), ("conftest.py", "python3 conftest.py"), ("gnowork.toml", "gno test ./...")):
         if os.path.exists(os.path.join(repo, f)):
             out.append((repo, c))
+    # the other languages, in whatever folder they live: backend/go.mod, native/Makefile...
+    subs = project_dirs(repo)
+    for name, c, most in (("Makefile", "make", 4), ("go.mod", "go test -mod=mod ./... ; go run .", 6), ("gnomod.toml", "gno test .", 10)):
+        if name == "gnomod.toml" and os.path.exists(os.path.join(repo, "gnowork.toml")):
+            continue
+        out += [(d, c) for d in [d for d in subs if os.path.isfile(os.path.join(d, name))][:most]]
     # Python tests, with the packages brought before (see pyfetch.py)
     site = os.path.dirname(repo) + "/.local/lib/python3.12/site-packages"
-    tests = [d for d in ("tests", "test", "testing") if os.path.isdir(os.path.join(repo, d))]
-    if os.path.isdir(site + "/pytest") or os.path.isdir(site + "/_pytest"):
-        out.append((repo, "python3 -m pytest -q -p no:cacheprovider"))
-    elif tests:
-        out.append((repo, f"python3 -m unittest discover -t . -s {tests[0]}"))
+    pytest = os.path.isdir(site + "/pytest") or os.path.isdir(site + "/_pytest")
+    for r in ([""] if py_roots is None else py_roots):
+        f = os.path.join(repo, r) if r else repo
+        if os.path.isfile(os.path.join(f, "setup.py")):
+            out.append((f, "python3 setup.py build"))
+        path = f"PYTHONPATH={f}:{f}/src:$PYTHONPATH " if r else ""
+        tests = [d for d in ("tests", "test", "testing") if os.path.isdir(os.path.join(f, d))]
+        if pytest:
+            out.append((f, path + "python3 -m pytest -q -p no:cacheprovider"))
+        elif tests:
+            out.append((f, path + f"python3 -m unittest discover -t . -s {tests[0]}"))
     return out[:400]
 
 

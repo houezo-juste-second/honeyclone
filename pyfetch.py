@@ -153,12 +153,34 @@ class Tar:
         with tarfile.open(path) as t:
             for i in t:
                 n = i.name.removeprefix("./")
-                if i.isfile() and i.size < 5 << 20 and (n.count("/") <= 1) and re.search(r"(\.toml|\.txt|\.cfg|\.lock|\.in|\.ini|setup\.py)$", n):
+                if i.isfile() and i.size < 5 << 20 and (n.count("/") <= 3) and "node_modules/" not in n and re.search(r"(\.toml|\.txt|\.cfg|\.lock|\.in|\.ini|setup\.py)$", n):
                     self.files[n] = t.extractfile(i).read().decode("utf-8", "replace")
             self.names = set(i.name.removeprefix("./") for i in t.getmembers())
 
     def get(self, n):
         return self.files.get(n)
+
+    def view(self, d):
+        """The same project files, seen from folder d."""
+        if not d:
+            return self
+        v = Tar.__new__(Tar)
+        v.files = {k[len(d) + 1:]: x for k, x in self.files.items() if k.startswith(d + "/")}
+        v.names = {k[len(d) + 1:] for k in self.names if k.startswith(d + "/")}
+        return v
+
+
+def py_roots(tar):
+    """The top project and every folder with its own Python project file,
+    such as backend/ or api/ in a mixed repo."""
+    import fetch
+    roots = [""] if is_python(tar) else []
+    marks = ("pyproject.toml", "setup.py", "requirements.txt", "uv.lock", "poetry.lock", "setup.cfg")
+    subs = sorted({n.rsplit("/", 1)[0] for n in tar.names if n.count("/") in (1, 2) and n.rsplit("/", 1)[-1] in marks})
+    for d in subs:
+        if not re.search(fetch.SKIP_DIR, d) and d not in roots and not any(d.startswith(r + "/") for r in roots if r):
+            roots.append(d)
+    return roots[:6]
 
 
 def wanted(tar):
@@ -270,6 +292,7 @@ class Resolver:
                 self.cache[key] = json.loads(self.get(url, 40 << 20))
             except Exception:
                 self.cache[key] = None
+                self.missing.add("Python package not found or PyPI did not answer: " + name)  # said plainly, never silent
         return self.cache[key]
 
     def pick(self, name, spec):
@@ -393,24 +416,19 @@ def is_python(tar):
         or any(re.fullmatch(r"(tests?/)?test_[^/]*\.py", n) for n in tar.names)
 
 
-def packages(tar_path, out, get):
-    """Downloads wheels into out/w<n>.whl and lists them in out/wheels.json."""
-    tar = Tar(tar_path)
-    if not is_python(tar):
-        json.dump([], open(out + "/wheels.json", "w"))
-        return 0, [], []
+def one_root(tar, get, where):
     notes, missing = [], set()
     lock = tar.get("uv.lock")
     files = None
     if lock:
         try:
             files, missing = from_uv_lock(lock)
-            notes.append("versions from uv.lock")
+            notes.append("versions from uv.lock" + where)
         except (tomllib.TOMLDecodeError, KeyError, TypeError, AttributeError):
-            notes.append("uv.lock unreadable")
+            notes.append("uv.lock unreadable" + where)
     if files is None:
         lines, n2 = wanted(tar)
-        notes += n2
+        notes += [n + where for n in n2]
         r = Resolver(get)
         try:
             files = r.run(lines)
@@ -420,7 +438,28 @@ def packages(tar_path, out, get):
         missing |= r.missing
         notes += r.notes[:5]
         if lines:
-            notes.append("no Python lock file: versions chosen today")
+            notes.append("no Python lock file" + where + ": versions chosen today")
+    return files, notes, missing
+
+
+def packages(tar_path, out, get):
+    """Downloads wheels into out/w<n>.whl and lists them in out/wheels.json.
+    out/pyroots.json lists the Python projects of the repo."""
+    tar = Tar(tar_path)
+    roots = py_roots(tar)
+    json.dump(roots, open(out + "/pyroots.json", "w"))
+    if not roots:
+        json.dump([], open(out + "/wheels.json", "w"))
+        return 0, [], []
+    files, notes, missing, seen = [], [], set(), set()
+    for d in roots:
+        f, n, m = one_root(tar.view(d), get, f" in {d}/" if d else "")
+        notes += n
+        missing |= m
+        for x in f:  # one version of each package: the first project's
+            if norm(x[0]) not in seen:
+                seen.add(norm(x[0]))
+                files.append(x)
 
     import fetch, hashlib
     count = fetch.Counter(len(files))

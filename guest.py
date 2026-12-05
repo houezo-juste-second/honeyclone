@@ -86,13 +86,23 @@ def unpack(to):
                     bad += 1
             link_bins(to)
             install_wheels(os.path.dirname(to))
-            describe_project(to, os.path.dirname(to))
+            for r in roots("pyroots"):
+                describe_project(f"{to}/{r}" if r else to, os.path.dirname(to))
             os._exit(1 if bad else 0)
         except BaseException:
             import traceback
             traceback.print_exc()
             os._exit(1)
     return os.waitpid(pid, 0)[1] == 0
+
+
+def roots(kind):
+    """The separate projects of the repo, as found when it was fetched."""
+    try:
+        x = json.load(open(f"/run/repo/{kind}.json"))
+        return [r for r in x if isinstance(r, str) and ".." not in r.split("/") and not r.startswith("/")][:10]
+    except (OSError, ValueError):
+        return [""]
 
 
 def describe_project(repo, home):
@@ -209,14 +219,16 @@ def main():
     t0 = time.time()
     complete = unpack(root + "/repo")
     took = {"unpack": round(time.time() - t0, 1)}
-    cmds, watch, net = room.commands(root + "/repo"), room.Watch(root), room.Net()
+    cmds, watch, net = room.commands(root + "/repo", roots("npmroots"), roots("pyroots")), room.Watch(root), room.Net()
     watch.start()
     node = room.pick_node(room.wanted_node(root + "/repo"), [int(m) for m in os.listdir("/usr/node")])
     env = {"HOME": root, "USER": "awa", "PYTHONPATH": root + "/repo:" + root + "/repo/src", "PATH": f"{root}/.local/bin:{root}/repo/node_modules/.bin:/usr/node/{node}/bin:/usr/go/bin:/usr/bin:/bin", "GNOROOT": "/usr/gno", "GOFLAGS": "-mod=mod", "GOPROXY": "off", "GOCACHE": "/tmp/gocache", "GOTOOLCHAIN": "local", "CGO_ENABLED": "0", "CI": "", "LANG": "C.UTF-8"}
+    if os.path.isdir("/run/repo/gomod"):  # the Go modules brought before, checked against go.sum
+        env |= {"GOPROXY": "file:///run/repo/gomod", "GOSUMDB": "off"}
     if cmdline.get("room.skip") == "1":
         env["NODE_OPTIONS"] = "--require=/usr/lib/clock.cjs"
     clocks, ran, short, cannot, started_ok = [], 0, False, [], 0
-    if os.path.exists(root + "/repo/go.mod"):
+    if any(c.split()[:1] in (["go"], ["gno"]) for _, c in cmds):  # the ready Go cache, for go.mod in any folder
         shutil.copytree("/usr/gocache", "/tmp/gocache")
         subprocess.run(["chown", "-R", "1000:1000", "/tmp/gocache"], check=True)
     start, said = time.time(), b""

@@ -232,7 +232,7 @@ def fits(p):
 
 def project_files(tar_path):
     """The few files that say which packages a project needs, and its folders."""
-    want = ("package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "pnpm-workspace.yaml")
+    want = ("package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "pnpm-workspace.yaml", "go.mod", "go.sum")
     files, dirs = {}, set()
     with tarfile.open(tar_path) as t:
         for i in t:
@@ -242,7 +242,7 @@ def project_files(tar_path):
                 continue
             if i.isdir() or len(parts) > 1:
                 dirs.add(name if i.isdir() else "/".join(parts[:-1]))
-            if i.isfile() and parts[-1] in want and i.size < 60 << 20 and (len(parts) == 1 or parts[-1] == "package.json"):
+            if i.isfile() and parts[-1] in want and i.size < 60 << 20 and len(parts) <= 4:
                 files[name] = t.extractfile(i).read().decode("utf-8", "replace")
     files["<dirs>"] = sorted(d.rstrip("/") for d in dirs if d)
     return files
@@ -284,28 +284,77 @@ def complete(lock):
         list(ex.map(one, need))
 
 
-def packages(tar_path, out):
-    """Downloads the packages named in the lock file, checks each fingerprint.
-    Also tells what could not be brought: then the test is not complete."""
-    files = project_files(tar_path)
-    if "package.json" not in files:
-        json.dump([], open(out + "/links.json", "w"))
-        return [], [], []
-    notes, missing = [], []
-    pkg = lockfiles.load_json(files["package.json"])
+SKIP_DIR = r"(^|/)(tests?|fixtures?|examples?|samples?|docs?|e2e|benchmarks?|templates?|__\w*|\.\w+)(/|$)"
+
+
+def npm_roots(files):
+    """Every separate JavaScript project of the repo: the top one, and folders
+    such as frontend/ or contracts/ with their own package.json. Parts of a
+    workspace belong to their top project and are not counted again."""
+    found = sorted({n[:-len("package.json")].rstrip("/") for n in files if n.endswith("package.json") and n.count("/") <= 2},
+                   key=lambda d: (d.count("/") + bool(d), d))
+    roots, members = [], set()
+    for d in found:
+        if d in members or (d and re.search(SKIP_DIR, d)) or any(d.startswith(r + "/") and r in members for r in members):
+            continue
+        roots.append(d)
+        rd = rooted(files, d)
+        members |= {(d + "/" + w if d else w) for w in lockfiles.workspaces(rd, lockfiles.load_json(rd("package.json")))}
+    return roots
+
+
+def rooted(files, d):
+    """read(path) for the project in folder d."""
+    if not d:
+        return files.get
+    dirs = [x[len(d) + 1:] for x in files["<dirs>"] if x.startswith(d + "/")]
+    return lambda p: dirs if p == "<dirs>" else files.get(d + "/" + p)
+
+
+def one_lock(files, d, notes):
+    read = rooted(files, d)
+    pkg = lockfiles.load_json(read("package.json"))
+    where = f" in {d}/" if d else ""
     links = []
     try:
-        packs, links, tool = lockfiles.read_lock(files.get, pkg)
-        lock = {"packages": packs}
+        packs, links, tool = lockfiles.read_lock(read, pkg)
         if tool != "npm":
-            notes.append(f"{tool} lock file read")
+            notes.append(f"{tool} lock file read{where}")
     except lockfiles.Unusable:
-        lock = lock_from(pkg, [lockfiles.load_json(files.get(f + "/package.json")) for f in lockfiles.workspaces(files.get, pkg)])
-        if lock["packages"]:
-            notes.append("no lock file: versions chosen today")
+        packs = lock_from(pkg, [lockfiles.load_json(read(f + "/package.json")) for f in lockfiles.workspaces(read, pkg)])["packages"]
+        if packs:
+            notes.append(f"no lock file{where}: versions chosen today")
     except Exception as e:  # a lock file we cannot read is not a reason to stop
-        lock = lock_from(pkg, [])
-        notes.append("lock file unreadable (" + type(e).__name__ + "): versions chosen today")
+        packs = lock_from(pkg, [])["packages"]
+        notes.append(f"lock file unreadable{where} ({type(e).__name__}): versions chosen today")
+    if not d:
+        return packs, links
+    pre = d + "/"
+    out = {}
+    for k, v in packs.items():
+        if not k:
+            continue
+        if isinstance(v, dict) and v.get("link") and isinstance(v.get("resolved"), str):
+            v = dict(v, resolved=pre + v["resolved"])
+        out[pre + k] = v
+    return out, [(pre + a, pre + b) for a, b in links]
+
+
+def packages(tar_path, out):
+    """Downloads the packages named in the lock files, checks each fingerprint.
+    Also tells what could not be brought: then the test is not complete."""
+    files = project_files(tar_path)
+    roots = npm_roots(files)
+    json.dump(roots, open(out + "/npmroots.json", "w"))
+    if not roots:
+        json.dump([], open(out + "/links.json", "w"))
+        return [], [], []
+    notes, missing, links, packs = [], [], [], {}
+    for d in roots[:8]:
+        p, l = one_lock(files, d, notes)
+        packs.update(p)
+        links += l
+    lock = {"packages": packs}
     complete(lock["packages"])
     jobs = []
     PLACE = r"(?:[\w.@~+-]+/)*node_modules/(?:@[\w.~+-]+/)?[\w.~+-]+"
@@ -365,6 +414,8 @@ def bring(source, out, private=False, progress=None):
     info["files"] = top[:40]
     places, notes, missing = packages(tar, out)
     json.dump(places, open(out + "/places.json", "w"))
-    import pyfetch
+    import pyfetch, gofetch
     wheels, n2, m2 = pyfetch.packages(tar, out, get)
-    return {**info, "packages": len(places), "wheels": wheels, "notes": notes + n2, "missing": missing + m2}
+    files = project_files(tar)
+    gomods, n3, m3 = gofetch.bring(files.get, [k for k in files if k != "<dirs>"], out, MAX_ALL)
+    return {**info, "packages": len(places), "wheels": wheels, "gomods": gomods, "notes": notes + n2 + n3, "missing": missing + m2 + m3}
