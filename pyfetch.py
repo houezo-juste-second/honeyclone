@@ -287,11 +287,14 @@ class Resolver:
     def project(self, name, version=None):
         key = (name, version)
         if key not in self.cache:
-            try:
-                url = PYPI + urllib.parse.quote(name) + ("/" + urllib.parse.quote(version) if version else "") + "/json"
-                self.cache[key] = json.loads(self.get(url, 40 << 20))
-            except Exception:
-                self.cache[key] = None
+            url = PYPI + urllib.parse.quote(name) + ("/" + urllib.parse.quote(version) if version else "") + "/json"
+            for attempt in range(2):  # PyPI sometimes fails once: ask again
+                try:
+                    self.cache[key] = json.loads(self.get(url, 40 << 20))
+                    break
+                except Exception:
+                    self.cache[key] = None
+            if self.cache[key] is None:
                 self.missing.add("Python package not found or PyPI did not answer: " + name)  # said plainly, never silent
         return self.cache[key]
 

@@ -204,6 +204,11 @@ def commands(repo, npm_roots=None, py_roots=None):
             out.append((f, path + "python3 -m pytest -q -p no:cacheprovider"))
         elif tests:
             out.append((f, path + f"python3 -m unittest discover -t . -s {tests[0]}"))
+        if not pytest:  # pytest is missing: still load the conftest.py files, as pytest would
+            confs = sorted(os.path.relpath(os.path.join(d, "conftest.py"), f) for d, dirs, files in os.walk(f)
+                           if "conftest.py" in files and not re.search(SKIP_DIR, os.path.relpath(d, f)))[:5]
+            for c in confs:
+                out.append((f, path + f"python3 -c \"import runpy, sys; sys.path.insert(0, '.'); runpy.run_path('{c}')\""))
     return out[:400]
 
 
