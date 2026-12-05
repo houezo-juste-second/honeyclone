@@ -92,11 +92,14 @@ def add(tar, name, data, mode=0o644, link=None):
 
 def where(url):
     """A link -> (address to fetch, version or None). Any public git host over
-    https; GitHub, GitLab and Codeberg page links are understood too. With
+    https; GitHub, GitLab, Bitbucket and Codeberg page links are understood too. With
     private access, git@host:name/project.git (SSH keys) is accepted."""
     m = re.fullmatch(r"https://(github\.com|codeberg\.org|gitea\.com)/([\w.-]{1,60})/([\w.-]{1,100}?)(?:\.git)?/?(?:/(?:tree|src/branch)/([\w./-]{1,100}))?", url)
     if m:
         return f"https://{m[1]}/{m[2]}/{m[3]}.git", m[4]
+    m = re.fullmatch(r"https://bitbucket\.org/([\w.-]{1,60})/([\w.-]{1,100}?)(?:\.git)?/?(?:/src/([\w.-]{1,100})/?)?", url)
+    if m:
+        return f"https://bitbucket.org/{m[1]}/{m[2]}.git", m[3]
     m = re.fullmatch(r"https://gitlab\.com/([\w./-]{1,200}?)(?:\.git)?/?(?:/-/tree/([\w./-]{1,100}))?", url)
     if m:
         return f"https://gitlab.com/{m[1]}.git", m[2]
