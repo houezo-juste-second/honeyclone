@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	"gno.land/p/baitroom/witness"
+	"gno.land/p/honeyclone/witness"
 	"gno.land/p/nt/avl/v0"
-	"gno.land/r/baitroom/alerts"
+	"gno.land/r/honeyclone/alerts"
 )
 
 type desk struct {

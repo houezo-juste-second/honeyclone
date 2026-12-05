@@ -1,13 +1,13 @@
-# Baitroom
+# Honeyclone
 
 **Test an unknown repo in a throwaway machine full of fake secrets. If it reaches for them, three witnesses agree and the alert lives on Gno, where nobody can erase it.**
 
-Fake job interviews, "fix this bug for a bounty" repos and hackathon starter kits now carry code that steals SSH keys and wallet seeds the moment you run `npm install`. Antivirus tools do not see it: the code is plain JavaScript, Python or a build script. Baitroom answers one question before you open a repo on a computer that matters: *what does this exact version do when an ordinary developer installs, starts and tests it?*
+Fake job interviews, "fix this bug for a bounty" repos and hackathon starter kits now carry code that steals SSH keys and wallet seeds the moment you run `npm install`. Antivirus tools do not see it: the code is plain JavaScript, Python or a build script. Honeyclone answers one question before you open a repo on a computer that matters: *what does this exact version do when an ordinary developer installs, starts and tests it?*
 
 ## How it works
 
 1. **A sealed machine.** The app downloads the repo (and its packages, checked against their lock files), then boots a small QEMU machine with **no network card**. Its home folder is full of bait: an SSH key, a wallet seed, AWS credentials, a browser login store. All invented, each with a unique marker.
-2. **An ordinary developer.** Inside, Baitroom does what a person would: install scripts, `npm test`, `npm run dev`, VS Code "run on folder open" tasks, `pytest`, `go test`, `make`, `cargo test`, `forge test`... It runs the project **five times at different dates** (today, long sleeps cut short, Christmas 2026, mid-2027, 2028), because some traps wait.
+2. **An ordinary developer.** Inside, Honeyclone does what a person would: install scripts, `npm test`, `npm run dev`, VS Code "run on folder open" tasks, `pytest`, `go test`, `make`, `cargo test`, `forge test`... It runs the project **five times at different dates** (today, long sleeps cut short, Christmas 2026, mid-2027, 2028), because some traps wait.
 3. **A verdict.** `CAUGHT` (with what was touched: `read:.ssh/id_ed25519`), `NOTHING SEEN`, or `NOT TESTED`. There is never a "safe": code can wait for a better moment. Anything that could not run is listed, so a quiet result is never silent about its gaps.
 4. **Witnesses on Gno.** One test is not proof. Witnesses of a *circle* test the same version (the git tree fingerprint) on their own computers and lock a **sealed** answer (sha256 of the answer plus a secret salt) with a bond. After the opening phase, if three answers match, the realm writes a public alert. A wrong alert can be challenged before the circle's three arbiters.
 

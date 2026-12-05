@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"gno.land/p/baitroom/witness"
+	"gno.land/p/honeyclone/witness"
 	"gno.land/p/nt/avl/v0"
 )
 

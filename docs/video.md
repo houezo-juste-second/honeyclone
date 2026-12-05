@@ -8,11 +8,11 @@ Screen: a fake job offer message with "please clone and run our test task".
 
 > A recruiter sends you a repo. You run npm install. Your SSH key and your wallet seed are gone. This is happening to developers right now, and antivirus does not see it, because it is just JavaScript.
 
-## 2. Test it in Baitroom (0:25 to 1:15)
+## 2. Test it in Honeyclone (0:25 to 1:15)
 
-Screen: the Baitroom app at 127.0.0.1:8411. Paste the demo trap folder `~/br-demo/take-home-task` (made by `tools/demo.py`, harmless), click Test.
+Screen: the Honeyclone app at 127.0.0.1:8411. Paste the demo trap folder `~/br-demo/take-home-task` (made by `tools/demo.py`, harmless), click Test.
 
-> Baitroom opens the repo in a throwaway machine with no network card. Its home folder is full of bait: an SSH key, a wallet seed, cloud keys, a browser login. All fake.
+> Honeyclone opens the repo in a throwaway machine with no network card. Its home folder is full of bait: an SSH key, a wallet seed, cloud keys, a browser login. All fake.
 
 Screen: the steps fill in; the sealed machine view shows the code.
 
@@ -50,7 +50,7 @@ Screen: gate realm refusing Submit ("blocked: a circle has an alert about this c
 
 Screen: the site home.
 
-> Baitroom. Test the code, not the person.
+> Honeyclone. Test the code, not the person.
 
 ## Before recording
 

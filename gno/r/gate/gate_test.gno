@@ -4,10 +4,10 @@ import (
 	"strings"
 	"testing"
 
-	"gno.land/p/baitroom/witness"
+	"gno.land/p/honeyclone/witness"
 	"gno.land/p/nt/testutils/v0"
 	"chain"
-	"gno.land/r/baitroom/alerts"
+	"gno.land/r/honeyclone/alerts"
 )
 
 const tree = "2222222222222222222222222222222222222222"
@@ -33,9 +33,9 @@ func TestLateAlertBlocksTheProject(cur realm, t *testing.T) {
 	salt := strings.Repeat("ab", 32)
 	for _, a := range w {
 		testing.SetRealm(testing.NewUserRealm(a))
-		testing.IssueCoins(chain.PackageAddress("gno.land/r/baitroom/alerts"), chain.Coins{{"ugnot", 10}})
+		testing.IssueCoins(chain.PackageAddress("gno.land/r/honeyclone/alerts"), chain.Coins{{"ugnot", 10}})
 		testing.SetOriginSend(chain.Coins{{"ugnot", 10}})
-		alerts.Join(cross(cur), cid, tree, witness.Seal("gno.land/r/baitroom/alerts", cid, tree, 1, a.String(), "read:x", salt))
+		alerts.Join(cross(cur), cid, tree, witness.Seal("gno.land/r/honeyclone/alerts", cid, tree, 1, a.String(), "read:x", salt))
 	}
 	testing.SetOriginSend(nil)
 	for _, a := range w {

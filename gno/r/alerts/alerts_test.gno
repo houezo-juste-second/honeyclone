@@ -6,13 +6,13 @@ import (
 	"strings"
 	"testing"
 
-	"gno.land/p/baitroom/witness"
+	"gno.land/p/honeyclone/witness"
 	"gno.land/p/nt/avl/v0"
 	"gno.land/p/nt/testutils/v0"
 )
 
 const (
-	path = "gno.land/r/baitroom/alerts"
+	path = "gno.land/r/honeyclone/alerts"
 	tree = "1111111111111111111111111111111111111111"
 	fact = "read:.config/wallet/seed.txt"
 	bond = int64(1000)

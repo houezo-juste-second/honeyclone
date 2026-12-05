@@ -82,7 +82,7 @@ func Render(path string) string {
 	if path != "" {
 		return "# Not found\n\nNothing is recorded here. This does not mean that the code is safe.\n"
 	}
-	out := "# Baitroom alerts\n\nSome code tried to steal bait: invented keys and wallets. Three people saw the same thing, apart from each other.\n\n" +
+	out := "# Honeyclone alerts\n\nSome code tried to steal bait: invented keys and wallets. Three people saw the same thing, apart from each other.\n\n" +
 		"* An alert talks about **one exact version** of code, not about its author.\n" +
 		"* Nothing here ever means **safe**.\n" +
 		"* This realm has no owner. Nobody can delete an alert.\n\n" +

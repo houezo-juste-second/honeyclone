@@ -1,8 +1,8 @@
-"""Baitroom on the command line: test an unknown project before you open it.
+"""Honeyclone on the command line: test an unknown project before you open it.
 
-    python3 baitroom.py https://github.com/name/project
-    python3 baitroom.py ./some/folder
-    python3 baitroom.py --private https://github.com/me/secret-project
+    python3 honeyclone.py https://github.com/name/project
+    python3 honeyclone.py ./some/folder
+    python3 honeyclone.py --private https://github.com/me/secret-project
 
 Any public git link works (GitHub, GitLab, Codeberg...). --private lets git
 use the access already set up on this computer, for the download only.

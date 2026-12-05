@@ -49,7 +49,7 @@ func New(t Times, now int64) *Round {
 // Seal is what a person locks first. salt must be random and secret.
 func Seal(realmPath, circle, tree string, round int, who, answer, salt string) string {
 	out := ""
-	for _, p := range []string{"BAITROOM/SEAL/1", realmPath, circle, tree, strconv.Itoa(round), who, answer, salt} {
+	for _, p := range []string{"HONEYCLONE/SEAL/1", realmPath, circle, tree, strconv.Itoa(round), who, answer, salt} {
 		out += strconv.Itoa(len(p)) + ":" + p + ","
 	}
 	h := sha256.Sum256([]byte(out))

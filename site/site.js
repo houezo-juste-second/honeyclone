@@ -1,6 +1,6 @@
-// Baitroom public site: reads the alerts realm, helps witnesses sign with Adena.
+// Honeyclone public site: reads the alerts realm, helps witnesses sign with Adena.
 "use strict";
-const C = window.BAITROOM;
+const C = window.HONEYCLONE;
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const HEX = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
@@ -40,8 +40,8 @@ const WORDS = {
   testing: ["Being tested", "Witnesses have locked sealed answers for this version. Nothing is decided yet."],
   retracted: ["Alert withdrawn", "The arbiters found the alert was wrong. That still does not mean the code is safe."],
   nothing: ["Nothing seen", "Witnesses tested this version and saw no attempt on the bait. That is not a promise of safety: code can wait for a better moment."],
-  "no agreement": ["No agreement", "Witnesses did not agree on what they saw. Test it yourself in the Baitroom app."],
-  unknown: ["Nothing recorded", "No circle you trust has looked at this version. That says nothing about safety: test it yourself in the Baitroom app first."],
+  "no agreement": ["No agreement", "Witnesses did not agree on what they saw. Test it yourself in the Honeyclone app."],
+  unknown: ["Nothing recorded", "No circle you trust has looked at this version. That says nothing about safety: test it yourself in the Honeyclone app first."],
 };
 const RANK = ["alert", "disputed", "testing", "no agreement", "nothing", "retracted", "unknown"];
 
@@ -59,7 +59,7 @@ async function treeOf(input) {
   if (!m) throw new Error("Paste a github.com link or a 40-character fingerprint.");
   const [, owner, repo, ref] = m;
   const r = await fetch(`https://api.github.com/repos/${owner}/${repo}/commits/${encodeURIComponent(ref ? decodeURIComponent(ref) : "HEAD")}`, { headers: { Accept: "application/vnd.github+json" } });
-  if (r.status === 404) throw new Error("GitHub does not show this project. It may be private: use the fingerprint the Baitroom app printed.");
+  if (r.status === 404) throw new Error("GitHub does not show this project. It may be private: use the fingerprint the Honeyclone app printed.");
   if (r.status === 403 || r.status === 429) throw new Error("GitHub limits lookups from this network for a while. Paste the fingerprint instead.");
   if (!r.ok) throw new Error(`GitHub answered ${r.status}. Paste the fingerprint instead.`);
   const c = await r.json();
@@ -176,7 +176,7 @@ const adena = () => window.adena;
 
 async function connect() {
   if (!adena()) { $("whoami").textContent = "Adena is not installed in this browser. Get it from adena.app, then reload."; return null; }
-  await adena().AddEstablish("Baitroom");
+  await adena().AddEstablish("Honeyclone");
   const acc = await adena().GetAccount();
   if (acc.status !== "success") { $("whoami").textContent = "Adena did not share an account."; return null; }
   me = acc.data.address;
@@ -204,7 +204,7 @@ async function call(func, args, send = 0) {
 // ---------- witness desk ----------
 const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 async function seal(circle, tree, round, who, answer, salt) {
-  const text = ["BAITROOM/SEAL/1", C.alerts, circle, tree, String(round), who, answer, salt].map((p) => `${new TextEncoder().encode(p).length}:${p},`).join("");
+  const text = ["HONEYCLONE/SEAL/1", C.alerts, circle, tree, String(round), who, answer, salt].map((p) => `${new TextEncoder().encode(p).length}:${p},`).join("");
   return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))));
 }
 
@@ -284,7 +284,7 @@ $("backup").addEventListener("click", () => {
   const blob = new Blob([JSON.stringify(store.rounds, null, 2)], { type: "application/json" });
   const a = el("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `baitroom-salts-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `honeyclone-salts-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   URL.revokeObjectURL(a.href);
 });

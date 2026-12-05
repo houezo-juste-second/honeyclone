@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Baitroom alerts</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 56' fill='none' stroke='%230e1a2b' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='14' cy='10' r='5'/%3E%3Cpath d='M14 15v31'/%3E%3Cpath d='M14 30c0-8 8-10 16-10'/%3E%3Cpath d='M40 11l9 5v10l-9 5-9-5V16z' fill='%23ffb020'/%3E%3C/svg%3E">
+  <title>Honeyclone alerts</title>
   <meta name="description" content="Public alerts about code that tried to steal keys and wallets. Kept on Gno, agreed by three witnesses, erased by nobody.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Crect x='1.5' y='1.5' width='19' height='19' rx='4' fill='none' stroke='%230e1a2b' stroke-width='2.5'/%3E%3Crect x='6.5' y='6.5' width='9' height='9' rx='2' fill='%23ffb020'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="site.css">
 </head>
 <body>
   <header class="bar">
-    <a class="logo" href="#top"><i aria-hidden="true"></i>Baitroom</a>
+    <a class="logo" href="#top"><svg aria-hidden="true" viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><circle cx="14" cy="10" r="5"/><path d="M14 15v31"/><path d="M14 30c0-8 8-10 16-10"/><path d="M40 11l9 5v10l-9 5-9-5V16z" fill="#ffb020"/></svg>Honeyclone</a>
     <nav aria-label="Sections">
       <a href="#recent">Last alerts</a>
       <a href="#circles">Circles</a>
@@ -33,7 +33,7 @@
             <input id="what" class="mono" placeholder="https://github.com/name/project  or a fingerprint" spellcheck="false">
             <button class="go" id="ask" type="submit">Look up</button>
           </div>
-          <p class="hint">A link to a repo, a branch or a commit, or the 40-character git tree fingerprint that the Baitroom app prints.</p>
+          <p class="hint">A link to a repo, a branch or a commit, or the 40-character git tree fingerprint that the Honeyclone app prints.</p>
         </form>
       </div>
       <div class="answer" id="answer" data-v="idle" aria-live="polite">
@@ -77,7 +77,7 @@
       <div class="desk">
         <form id="join" class="card" autocomplete="off">
           <h3>Lock an answer</h3>
-          <p class="body">Test the code yourself with the Baitroom app, then paste the line it gives under “Copy for witnesses”. Your answer stays sealed until the opening time, so nobody can copy it.</p>
+          <p class="body">Test the code yourself with the Honeyclone app, then paste the line it gives under “Copy for witnesses”. Your answer stays sealed until the opening time, so nobody can copy it.</p>
           <label for="jcircle">Circle</label>
           <select id="jcircle"></select>
           <label for="jline">Fingerprint and what you saw</label>
@@ -102,7 +102,7 @@
     <section id="how" class="block">
       <h2>How it works</h2>
       <ol class="steps">
-        <li><b>A sealed machine.</b> The Baitroom app opens the unknown repo in a throwaway machine with no network card, full of invented keys, wallets and browser logins. It installs, starts and tests the project at five different dates.</li>
+        <li><b>A sealed machine.</b> The Honeyclone app opens the unknown repo in a throwaway machine with no network card, full of invented keys, wallets and browser logins. It installs, starts and tests the project at five different dates.</li>
         <li><b>Three witnesses.</b> If the code touches a bait, the app gives a fingerprint and the facts. Witnesses of a circle test the same version on their own computers and lock their answers, sealed.</li>
         <li><b>A public alert.</b> When three sealed answers match, the alert is written on Gno. Anyone can read it, other realms can refuse that code, and a wrong alert can be challenged before three arbiters.</li>
       </ol>
@@ -111,7 +111,7 @@
   </main>
 
   <footer class="foot">
-    <span>Baitroom. Alerts live on Gno; this page only reads them and helps witnesses sign.</span>
+    <span>Honeyclone. Alerts live on Gno; this page only reads them and helps witnesses sign.</span>
     <span class="mono" id="net"></span>
   </footer>
 

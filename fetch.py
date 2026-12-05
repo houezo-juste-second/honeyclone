@@ -70,7 +70,7 @@ def get(url, most, tries=4):
 def get_once(url, most):
     # one read() can stop early on a slow connection: read until the end
     parts, size = [], 0
-    with WEB.open(urllib.request.Request(url, headers={"User-Agent": "baitroom"}), timeout=60) as r:
+    with WEB.open(urllib.request.Request(url, headers={"User-Agent": "honeyclone"}), timeout=60) as r:
         while chunk := r.read(1 << 20):
             size += len(chunk)
             if size > most:
@@ -120,7 +120,7 @@ def from_git(url, tar_path, private=False):
 
     private=True lets git use the access already set up on this computer
     (credential helper or SSH keys), for the download only: the password or
-    token never enters the throwaway machine, and Baitroom never reads it."""
+    token never enters the throwaway machine, and Honeyclone never reads it."""
     address, ref = where(url)
     if ref and (ref.startswith("-") or ".." in ref):
         raise Refused("wrong version name")

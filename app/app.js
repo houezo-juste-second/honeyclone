@@ -1,4 +1,4 @@
-// Baitroom app. Everything that comes from the tested project (file names,
+// Honeyclone app. Everything that comes from the tested project (file names,
 // printed output) is shown with textContent, never as HTML.
 const TOKEN = document.querySelector('meta[name="token"]').content;
 const $ = (id) => document.getElementById(id);

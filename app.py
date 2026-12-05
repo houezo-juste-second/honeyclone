@@ -1,4 +1,4 @@
-"""Baitroom app: a page on this computer to test a project and watch it live.
+"""Honeyclone app: a page on this computer to test a project and watch it live.
 
     python3 app.py            then open http://127.0.0.1:8411
 
@@ -143,5 +143,5 @@ class Page(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print(f"Baitroom is open at http://127.0.0.1:{PORT}  (Ctrl+C to stop)", flush=True)
+    print(f"Honeyclone is open at http://127.0.0.1:{PORT}  (Ctrl+C to stop)", flush=True)
     ThreadingHTTPServer(("127.0.0.1", PORT), Page).serve_forever()

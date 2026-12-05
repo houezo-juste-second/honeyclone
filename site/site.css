@@ -1,4 +1,4 @@
-/* Baitroom public site. Same room as the app: slate ink, amber bait, sea green for calm. */
+/* Honeyclone public site. Same room as the app: slate ink, amber bait, sea green for calm. */
 :root {
   --bg: #edf1f5; --panel: #fff; --ink: #0e1a2b; --slate: #5a6b80; --line: #d5dde6;
   --amber: #ffb020; --amber-soft: #fff4dc; --sea: #1f8a70; --sea-soft: #e3f3ee; --red: #b3261e; --red-soft: #fbe9e7;
@@ -15,8 +15,7 @@ a { color: inherit; }
 
 .bar { display: flex; align-items: center; gap: 24px; max-width: 1200px; margin: 0 auto; padding: 22px 32px; }
 .logo { font: 700 20px "Familjen Grotesk", sans-serif; display: flex; gap: 10px; align-items: center; text-decoration: none; margin-right: auto; }
-.logo i { width: 22px; height: 22px; border: 2.5px solid var(--ink); border-radius: 5px; position: relative; }
-.logo i::after { content: ""; position: absolute; inset: 5px; background: var(--amber); border-radius: 2px; }
+.logo svg { width: 26px; height: 26px; color: var(--ink); flex: none; }
 nav { display: flex; gap: 20px; font-size: 15px; }
 nav a { text-decoration: none; color: #3d4c60; }
 nav a:hover { color: var(--ink); text-decoration: underline; }
