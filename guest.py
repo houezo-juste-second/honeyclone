@@ -4,7 +4,7 @@ as an ordinary user, writes one JSON line on the second serial port, stops."""
 import os, sys
 os.environ["PATH"] = "/usr/sbin:/usr/bin:/sbin:/bin"
 sys.path.insert(0, "/")
-import configparser, ctypes, json, tarfile, zipfile, resource, shutil, signal, subprocess, time
+import configparser, ctypes, json, re, tarfile, zipfile, resource, shutil, signal, subprocess, time
 import room, skip, socket
 
 libc = ctypes.CDLL(None, use_errno=True)
@@ -27,12 +27,17 @@ def drop(sock):
         skip.install(sock)
 
 
-def awake():
-    """Processes of the unknown code that still run."""
+def awake(session=None):
+    """Processes of the unknown code that still run. session: only those of
+    one command (each command starts its own session), so a server left
+    running by an earlier command does not hold up the next ones."""
     n = []
     for p in os.listdir("/proc"):
         try:
-            if p.isdigit() and os.stat(f"/proc/{p}").st_uid == 1000 and open(f"/proc/{p}/stat").read().rsplit(")", 1)[1].split()[0] != "Z":
+            if not p.isdigit() or os.stat(f"/proc/{p}").st_uid != 1000:
+                continue
+            f = open(f"/proc/{p}/stat").read().rsplit(")", 1)[1].split()
+            if f[0] != "Z" and (session is None or int(f[3]) == session):
                 n.append(int(p))
         except (OSError, IndexError):
             pass
@@ -152,13 +157,17 @@ def main():
     mount("proc", "/proc", "proc", 0, b"hidepid=2")
     if not os.path.exists("/dev/vdb"):
         mount("dev", "/dev", "devtmpfs")
+    if os.path.exists("/dev/vdc"):  # the blank work disk: home lives there
+        mount("/dev/vdc", "/home", "ext4", 2 | 4)  # nosuid, nodev
+    else:
+        mount("tmp", "/home", "tmpfs", 6)
     for d in os.listdir("/dev"):  # leave only harmless devices to the code
         if d not in ("null", "zero", "full", "random", "urandom", "vdb", "ttyS1", "console"):
             try:
                 os.unlink(f"/dev/{d}")
             except OSError:
                 pass
-    for d in ("/tmp", "/home", "/run"):
+    for d in ("/tmp", "/run"):
         mount("tmp", d, "tmpfs", 6)  # nosuid, nodev
     os.chmod("/tmp", 0o1777)
     cmdline = dict(x.split("=", 1) for x in open("/proc/cmdline").read().split() if "=" in x)
@@ -176,10 +185,11 @@ def main():
     complete = unpack(root + "/repo")
     cmds, watch, net = room.commands(root + "/repo"), room.Watch(root), room.Net()
     watch.start()
-    env = {"HOME": root, "USER": "awa", "PYTHONPATH": root + "/repo:" + root + "/repo/src", "PATH": root + "/.local/bin:" + root + "/repo/node_modules/.bin:/usr/go/bin:/usr/bin:/bin", "GNOROOT": "/usr/gno", "GOFLAGS": "-mod=mod", "GOPROXY": "off", "GOCACHE": "/tmp/gocache", "GOTOOLCHAIN": "local", "CGO_ENABLED": "0", "CI": "", "LANG": "C.UTF-8"}
+    node = room.pick_node(room.wanted_node(root + "/repo"), [int(m) for m in os.listdir("/usr/node")])
+    env = {"HOME": root, "USER": "awa", "PYTHONPATH": root + "/repo:" + root + "/repo/src", "PATH": f"{root}/.local/bin:{root}/repo/node_modules/.bin:/usr/node/{node}/bin:/usr/go/bin:/usr/bin:/bin", "GNOROOT": "/usr/gno", "GOFLAGS": "-mod=mod", "GOPROXY": "off", "GOCACHE": "/tmp/gocache", "GOTOOLCHAIN": "local", "CGO_ENABLED": "0", "CI": "", "LANG": "C.UTF-8"}
     if cmdline.get("room.skip") == "1":
         env["NODE_OPTIONS"] = "--require=/usr/lib/clock.cjs"
-    clocks, failed, ran, short = [], not cmds or not complete, 0, False
+    clocks, ran, short, cannot, started_ok = [], 0, False, [], 0
     if os.path.exists(root + "/repo/go.mod"):
         shutil.copytree("/usr/gocache", "/tmp/gocache")
         subprocess.run(["chown", "-R", "1000:1000", "/tmp/gocache"], check=True)
@@ -200,13 +210,21 @@ def main():
             clock.start()
             clocks.append(clock)
         time.sleep(0.3)
-        while awake() and time.monotonic() < limit:
+        while awake(started.pid) and time.monotonic() < limit:
             time.sleep(float(cmdline.get("room.look", "0.3")))
-        failed = failed or started.poll() in (126, 127)  # could not even start
+        if started.poll() in (126, 127):  # a tool this machine does not have
+            cannot.append(c[:60])
+        else:
+            started_ok += 1
         if builds and started.poll() is None:
             short = True  # it was still being built
-        for p in awake() if time.monotonic() >= limit and folder != root + "/repo" else []:
+        for p in awake(started.pid) if time.monotonic() >= limit and folder != root + "/repo" else []:
             os.kill(p, signal.SIGKILL)
+    # What still runs in the background (servers, detached children) gets a
+    # last moment to act before the machine stops
+    last = min(end, time.monotonic() + 20)
+    while awake() and time.monotonic() < last:
+        time.sleep(float(cmdline.get("room.look", "0.3")))
     for p in awake():
         os.kill(p, signal.SIGKILL)
     time.sleep(1.5)
@@ -214,7 +232,13 @@ def main():
     blob = [d for _, d in net.sent] + [b"".join(d for w, d in net.sent if w == "dns")]
     stolen = any(f in d for f in room.FORMS for d in blob)
     opened = sorted(watch.seen)
-    print(json.dumps({"verdict": "CAUGHT" if stolen or opened else "NOT TESTED" if failed or short else "NOTHING SEEN", "opened": opened, "secret_sent": stolen,
+    log_text = open("/run/log", "rb").read().decode(errors="replace") if cmds else ""
+    missing_tools = sorted(set(re.findall(r"(?m)(?:sh: \d+: |^)([\w.+-]{1,40}): (?:command )?not found", log_text)))[:8]
+    partial = [f"tool not in the machine: {t}" for t in missing_tools] + (["some commands could not start"] if cannot and not missing_tools else [])
+    partial += (["some packages could not be unpacked"] if not complete else []) + (["time ran out before every command was tried"] if short else [])
+    # Not tested only when nothing of the project could run at all
+    failed = not cmds or not started_ok or (root + "/repo", "unreadable-vscode-tasks") in cmds  # unknown: what runs when the folder opens
+    print(json.dumps({"verdict": "CAUGHT" if stolen or opened else "NOT TESTED" if failed else "NOTHING SEEN", "opened": opened, "secret_sent": stolen, "partial": partial, "node": node,
                       "contacts": sorted({w for w, _ in net.sent})[:50], "ran": [c[:120] for _, c in cmds[:ran]][:30], "commands": len(cmds), "date": time.strftime("%Y-%m-%d", time.gmtime(start)),
                       "skipped": round(sum(c.skipped for c in clocks)), "inside_seconds": round(time.time() - start), "output": said.decode(errors="replace")}), file=out, flush=True)
     os.fsync(out.fileno())

@@ -20,9 +20,11 @@ scans, lock = {}, threading.Lock()
 HISTORY = os.path.expanduser("~/.baitroom-history.json")
 
 
-def history():
+def history(every=False):
+    """Kept on this computer: the last 500 tests. The page shows the last 12."""
     try:
-        return json.load(open(HISTORY))[-12:]
+        h = json.load(open(HISTORY))
+        return h if every else h[-12:]
     except (OSError, ValueError):
         return []
 
@@ -30,9 +32,9 @@ def history():
 def short(r):
     """What the page needs. The printed output stays short: it is shown as
     plain text, never as HTML, because the tested code wrote it."""
-    keep = {k: r.get(k) for k in ("verdict", "facts", "why", "tree", "commit", "packages", "wheels", "files", "missing", "notes", "seconds")}
+    keep = {k: r.get(k) for k in ("verdict", "facts", "why", "tree", "commit", "packages", "wheels", "files", "missing", "notes", "partial", "seconds")}
     keep["passes"] = {w: {"verdict": p.get("verdict"), "opened": p.get("opened", []), "sent": p.get("secret_sent", False), "seconds": p.get("seconds"),
-                          "ran": (p.get("ran") or [])[:8], "output": (p.get("output") or "")[-1500:]} for w, p in (r.get("passes") or {}).items()}
+                          "ran": (p.get("ran") or [])[:8], "node": p.get("node"), "output": (p.get("output") or "")[-1500:]} for w, p in (r.get("passes") or {}).items()}
     return keep
 
 
@@ -59,10 +61,14 @@ def work(sid, source, private):
     except Exception as e:
         traceback.print_exc()
         s["result"] = {"verdict": "NOT TESTED", "why": "the room failed: " + type(e).__name__}
-    s["done"] = True
+    tree = s["result"].get("tree")
+    before = [x for x in history(True) if tree and x.get("tree") == tree]
+    if before:  # the very same files were tested already
+        s["result"]["before"] = {"verdict": before[-1]["verdict"], "at": before[-1]["at"], "times": len(before)}
     if not private:  # a private project leaves no trace in the history
-        h = history() + [{"source": source, "verdict": s["result"]["verdict"], "tree": s["result"].get("tree"), "at": int(time.time())}]
-        json.dump(h[-12:], open(HISTORY, "w"))
+        h = history(True) + [{"source": source, "verdict": s["result"]["verdict"], "tree": tree, "at": int(time.time())}]
+        json.dump(h[-500:], open(HISTORY, "w"))
+    s["done"] = True
 
 
 class Page(BaseHTTPRequestHandler):

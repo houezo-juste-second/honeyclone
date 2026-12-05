@@ -3,11 +3,12 @@
 Nothing is run, unpacked or checked out on this machine: the code stays in
 packed files with neutral names, and only the virtual machine opens them.
 """
+import lockfiles
 import base64, hashlib, io, json, os, re, shutil, subprocess, tarfile, tempfile, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 REGISTRY = "https://registry.npmjs.org/"
-MAX_REPO, MAX_FILES, MAX_PACKAGES, MAX_ALL = 200 << 20, 20000, 2000, 400 << 20
+MAX_REPO, MAX_FILES, MAX_PACKAGES, MAX_ALL = 200 << 20, 20000, 5000, 1200 << 20
 GIT = ["git", "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "credential.helper=", "-c", "fetch.fsckObjects=true"]
 ENV = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0", "LANG": "C.UTF-8"}
 
@@ -137,6 +138,8 @@ def from_git(url, tar_path, private=False):
         git("init", "-q", "--bare")
         try:
             git("fetch", "-q", "--depth", "1", "--no-tags", "--no-recurse-submodules", address, ref or "HEAD")
+        except subprocess.TimeoutExpired:
+            raise Refused("the download of the code was too slow (over 3 minutes). Try again")
         except subprocess.SubprocessError:
             if private:
                 raise Refused(f"no access to this project from this computer. Sign in once: open a Windows terminal and run  git ls-remote {address}  then test again")
@@ -197,12 +200,12 @@ def read(tar_path, name):
     return None
 
 
-def lock_from(pkg):
+def lock_from(pkg, more=()):
     """No lock file: ask npm for the list, with a package.json that keeps only
     plain versions. npm downloads descriptions here and runs nothing."""
     deps = {}
-    for k in ("dependencies", "devDependencies", "optionalDependencies"):
-        for n, v in (pkg.get(k) or {}).items():
+    for k, part in ((k, p) for p in [pkg, *more] for k in ("dependencies", "devDependencies", "optionalDependencies")):
+        for n, v in (part.get(k) or {}).items():
             if re.fullmatch(r"(@[a-z0-9~][\w.~-]*/)?[a-z0-9~_][\w.~-]*", n) and isinstance(v, str) and re.fullmatch(r"[\w.^~<>=|*x \-+]{0,60}", v):
                 deps[n] = v
     if not deps:
@@ -227,29 +230,84 @@ def fits(p):
     return ok(p.get("os"), "linux") and ok(p.get("cpu"), "x64") and ok(p.get("libc"), "glibc")
 
 
+def project_files(tar_path):
+    """The few files that say which packages a project needs, and its folders."""
+    want = ("package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "pnpm-workspace.yaml")
+    files, dirs = {}, set()
+    with tarfile.open(tar_path) as t:
+        for i in t:
+            name = i.name.removeprefix("./")
+            parts = name.split("/")
+            if "node_modules" in parts or ".git" in parts:
+                continue
+            if i.isdir() or len(parts) > 1:
+                dirs.add(name if i.isdir() else "/".join(parts[:-1]))
+            if i.isfile() and parts[-1] in want and i.size < 60 << 20 and (len(parts) == 1 or parts[-1] == "package.json"):
+                files[name] = t.extractfile(i).read().decode("utf-8", "replace")
+    files["<dirs>"] = sorted(d.rstrip("/") for d in dirs if d)
+    return files
+
+
+def registry_meta(name, version):
+    """The npm registry's own description of one version: its sha512, os, cpu."""
+    if not re.fullmatch(lockfiles.NAME, name) or not re.fullmatch(r"[\w.+-]{1,80}", version):
+        return None
+    url = f"{REGISTRY}{name.replace('/', '%2F')}/{version}"
+    try:
+        b = cached("meta", name + "@" + version, url, 4 << 20, lambda b: b.startswith(b"{"))
+        m = json.loads(b)
+        return m if m.get("version") == version and m.get("name") == name else None
+    except (Refused, ValueError, OSError, urllib.error.URLError):
+        return None
+
+
+def complete(lock):
+    """Lock files without a sha512 (yarn 2, old yarn, some pnpm): ask the
+    registry. Optional packages also need their os and cpu from there."""
+    need = [(w, p) for w, p in lock.items() if isinstance(p, dict) and not p.get("link") and "node_modules" in w.split("/")
+            and (not re.search(r"sha512-", str(p.get("integrity", ""))) or (p.get("optional") and not p.get("os") and not p.get("cpu")))]
+    count = Counter(len(need))
+
+    def one(wp):
+        w, p = wp
+        name = w.rsplit("node_modules/", 1)[1]
+        m = registry_meta(name, str(p.get("version", "")))
+        count.tick()
+        if m:
+            dist = m.get("dist") or {}
+            p["integrity"] = dist.get("integrity", "")
+            p["resolved"] = str(dist.get("tarball", "")).replace("https://registry.yarnpkg.com/", REGISTRY)
+            for k in ("os", "cpu", "libc"):
+                if m.get(k):
+                    p[k] = m[k]
+    with ThreadPoolExecutor(8) as ex:
+        list(ex.map(one, need))
+
+
 def packages(tar_path, out):
     """Downloads the packages named in the lock file, checks each fingerprint.
     Also tells what could not be brought: then the test is not complete."""
-    raw = read(tar_path, "package.json")
-    if raw is None:
+    files = project_files(tar_path)
+    if "package.json" not in files:
         json.dump([], open(out + "/links.json", "w"))
         return [], [], []
     notes, missing = [], []
-    try:
-        pkg = json.loads(raw)
-        lock = read(tar_path, "package-lock.json")
-        lock = json.loads(lock) if lock else None
-        if not isinstance(pkg, dict) or (lock is not None and not isinstance(lock.get("packages"), dict)):
-            raise ValueError
-    except (ValueError, AttributeError):
-        pkg, lock = {}, None
-        missing.append("package files unreadable")
-    if lock is None:
-        lock = lock_from(pkg)
-        if lock["packages"]:
-            notes.append("no usable lock file: versions chosen today")
-    jobs = []
+    pkg = lockfiles.load_json(files["package.json"])
     links = []
+    try:
+        packs, links, tool = lockfiles.read_lock(files.get, pkg)
+        lock = {"packages": packs}
+        if tool != "npm":
+            notes.append(f"{tool} lock file read")
+    except lockfiles.Unusable:
+        lock = lock_from(pkg, [lockfiles.load_json(files.get(f + "/package.json")) for f in lockfiles.workspaces(files.get, pkg)])
+        if lock["packages"]:
+            notes.append("no lock file: versions chosen today")
+    except Exception as e:  # a lock file we cannot read is not a reason to stop
+        lock = lock_from(pkg, [])
+        notes.append("lock file unreadable (" + type(e).__name__ + "): versions chosen today")
+    complete(lock["packages"])
+    jobs = []
     PLACE = r"(?:[\w.@~+-]+/)*node_modules/(?:@[\w.~+-]+/)?[\w.~+-]+"
     for where, p in lock["packages"].items():
         if not where or not isinstance(p, dict):

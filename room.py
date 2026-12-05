@@ -35,9 +35,81 @@ def load(path):
         return {}
 
 
-def scripts(folder, names):
+def scripts(folder, names, wide=False):
+    """The scripts that npm would run. wide: also "test:unit", "build:web"...
+    which a developer runs by hand."""
     s = load(os.path.join(folder, "package.json")).get("scripts", {})
-    return [s[k] for k in names if isinstance(s, dict) and isinstance(s.get(k), str)]
+    if not isinstance(s, dict):
+        return []
+    out = [f"npm run {k}" if wide else s[k] for k in names if isinstance(s.get(k), str)]
+    if wide:
+        out += [f"npm run {k}" for n in names for k in sorted(s) if isinstance(s[k], str) and k.startswith(n + ":") and re.fullmatch(r"[\w:.-]+", k)][:12]
+    return out
+
+
+def workspace_folders(repo):
+    pkg = load(os.path.join(repo, "package.json"))
+    pats = pkg.get("workspaces") or []
+    if isinstance(pats, dict):
+        pats = pats.get("packages") or []
+    try:
+        pats += [l.strip()[2:].strip("'\" ") for l in open(os.path.join(repo, "pnpm-workspace.yaml"), errors="replace") if l.strip().startswith("- ")]
+    except OSError:
+        pass
+    import glob
+    found = []
+    for p in pats:
+        if isinstance(p, str) and not p.startswith("!") and ".." not in p:
+            found += [d for d in glob.glob(os.path.join(repo, p)) if os.path.isfile(os.path.join(d, "package.json")) and os.path.realpath(d).startswith(os.path.realpath(repo) + "/")]
+    return sorted(set(found))[:20]
+
+
+def wanted_node(repo):
+    """What the project asks for: .nvmrc, .node-version, .tool-versions,
+    package.json engines or volta. Returns the text, or ''."""
+    for f in (".nvmrc", ".node-version"):
+        try:
+            return open(os.path.join(repo, f), errors="replace").read(200).strip().splitlines()[0]
+        except (OSError, IndexError):
+            pass
+    try:
+        for line in open(os.path.join(repo, ".tool-versions"), errors="replace").read(4000).splitlines():
+            if line.split()[:1] in (["nodejs"], ["node"]):
+                return line.split()[1]
+    except (OSError, IndexError):
+        pass
+    pkg = load(os.path.join(repo, "package.json"))
+    for want in ((pkg.get("volta") or {}).get("node") if isinstance(pkg.get("volta"), dict) else None,
+                 (pkg.get("engines") or {}).get("node") if isinstance(pkg.get("engines"), dict) else None):
+        if isinstance(want, str):
+            return want[:100]
+    return ""
+
+
+def pick_node(want, have):
+    """have: the Node majors in the machine, e.g. [20, 22, 24]. Any request
+    gets one: the asked major, else the nearest newer, else the newest.
+    Node keeps old code working, so newer is the safe side."""
+    have, want = sorted(have), want.strip().lower().removeprefix("v")
+    if not want or want in ("node", "latest", "current", "stable") or want.startswith("lts"):
+        return have[-1] if not want.startswith("lts") else max(m for m in have if m % 2 == 0)
+
+    def ok(m, alt):
+        rules = re.findall(r"(>=|<=|>|<|=|\^|~)?\s*v?(\d+)((?:\.(?:\d+|x|\*))*)", alt)
+        for op, v, rest in rules:
+            v, more = int(v), bool(rest.strip(".0"))
+            if (op == ">=" and m < v) or (op == ">" and (m < v or (m == v and not more))) or (op == "<" and (m > v or (m == v and not more)))                     or (op == "<=" and m > v) or (op in ("", "=", "^", "~") and m != v):
+                return False
+        return bool(rules)
+    alts = [a for a in want.split("||")]
+    fits = [m for m in have if any(ok(m, a) for a in alts)]
+    if fits:
+        return fits[-1] if not re.fullmatch(r"\d+(\.\d+)*(\.x)?", want) else fits[0]
+    nums = [int(n) for n in re.findall(r"(?<![\d.])(\d+)", want)]
+    if nums:
+        newer = [m for m in have if m >= min(nums)]
+        return newer[0] if newer else have[-1]
+    return have[-1]
 
 
 def commands(repo):
@@ -60,7 +132,11 @@ def commands(repo):
     for d, dirs, files in os.walk(nm):  # npm runs the scripts of the packages
         if "package.json" in files and os.path.basename(os.path.dirname(d)) in ("node_modules",) or os.path.basename(os.path.dirname(d)).startswith("@"):
             out += [(d, c) for c in scripts(d, LIFE[:3])]
-    out += [(repo, c) for c in scripts(repo, LIFE)]
+    out += [(repo, c) for c in scripts(repo, LIFE[:3])]
+    out += [(repo, c) for c in scripts(repo, LIFE[3:], wide=True)]
+    for w in workspace_folders(repo):  # each part of a monorepo, as its developer would
+        out += [(w, c) for c in scripts(w, LIFE[:3])]
+        out += [(w, c) for c in scripts(w, LIFE[3:], wide=True)]
     for f, c in (("install.sh", "sh install.sh"), ("setup.py", "python3 setup.py build"), ("main.py", "python3 main.py"), ("conftest.py", "python3 conftest.py"),
                  ("Makefile", "make"), ("go.mod", "go test -mod=mod ./... ; go run ."), ("gnowork.toml", "gno test ./..."), ("gnomod.toml", "gno test .")):
         if os.path.exists(os.path.join(repo, f)):

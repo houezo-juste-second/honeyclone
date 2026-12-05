@@ -56,6 +56,7 @@ h2 { font: 700 19px "Familjen Grotesk", sans-serif; margin-bottom: 14px; }
 .st.is-nothing { background: var(--sea-soft); color: #1f6e5a; }
 .st.is-wait, .st.is-skipped, .st.is-not { background: var(--bg); color: var(--slate); }
 .st.is-run { background: var(--ink); color: #fff; }
+.st.is-failed { background: #f6d4cc; color: #8a2a17; font-weight: 600; }
 .sub { margin-top: 10px; font-size: 14px; color: var(--slate); }
 
 .verdict { background: var(--ink); color: #fff; border: 0; padding: 28px; }

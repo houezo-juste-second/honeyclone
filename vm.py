@@ -8,6 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DISK, KERNEL = os.path.expanduser("~/baitroom-vm/root.sq"), os.path.expanduser("~/baitroom-vm/kernel")
 WSL_KERNEL = "/mnt/c/Program Files/WSL/tools/kernel"
 MAX_REPORT = 1 << 20
+NODES = {20: "~/.nvm/versions/node/v20.20.2/bin/node", 22: "~/tools/node-v22.23.5-linux-x64/bin/node"}
 
 
 def build():
@@ -22,18 +23,27 @@ def build():
     for l in ("bin", "lib", "lib64", "sbin"):
         os.symlink("usr/bin" if l == "sbin" else f"usr/{l}", f"{st}/{l}")
     os.symlink("bin", f"{st}/usr/sbin")
-    tools = "python3.12 dash bash cat cp ls mkdir rm chmod chown sleep echo env head tail grep sed find tar id uname hostname whoami date ip base64 ldd".split()
+    tools = "python3.12 dash bash cat cp ls mkdir rm chmod chown sleep echo env head tail grep sed find tar id uname hostname whoami date ip base64 ldd git".split()
     libs = set()
     for t in tools:
         p = os.path.realpath(shutil.which(t))
         shutil.copy(p, f"{st}/usr/bin/{t}")
         libs.update(re.findall(r"(/\S+\.so\S*)", subprocess.run(["ldd", p], capture_output=True, text=True).stdout))
-    node = os.path.expanduser("~/tools/node-v22.23.5-linux-x64/bin/node")
-    shutil.copy(node, f"{st}/usr/bin/node")
+    # Several Node versions: each project gets the one it asks for (room.pick_node)
+    for major, path in NODES.items():
+        os.makedirs(f"{st}/usr/node/{major}/bin")
+        shutil.copy(os.path.expanduser(path), f"{st}/usr/node/{major}/bin/node")
+        libs.update(re.findall(r"(/\S+\.so\S*)", subprocess.run(["ldd", os.path.expanduser(path)], capture_output=True, text=True).stdout))
+    node = os.path.expanduser(NODES[max(NODES)])
+    os.symlink(f"/usr/node/{max(NODES)}/bin/node", f"{st}/usr/bin/node")
+    # yarn and pnpm, any version: scripts go through npm (see pm_shim.py)
+    for name in ("yarn", "yarnpkg", "pnpm"):
+        shutil.copy(f"{HERE}/pm_shim.py", f"{st}/usr/bin/{name}")
+        os.chmod(f"{st}/usr/bin/{name}", 0o755)
     # npm itself, for projects whose scripts call "npm run ..."
     shutil.copytree(os.path.dirname(node) + "/../lib/node_modules/npm", f"{st}/usr/lib/node_modules/npm", symlinks=True)
     for name, cli in (("npm", "npm-cli.js"), ("npx", "npx-cli.js")):
-        open(f"{st}/usr/bin/{name}", "w").write("#!/bin/sh\nexec /usr/bin/node /usr/lib/node_modules/npm/bin/" + cli + ' --offline "$@"\n')
+        open(f"{st}/usr/bin/{name}", "w").write("#!/bin/sh\nexec node /usr/lib/node_modules/npm/bin/" + cli + ' --offline "$@"\n')
         os.chmod(f"{st}/usr/bin/{name}", 0o755)
     libs.update(re.findall(r"(/\S+\.so\S*)", subprocess.run(["ldd", node], capture_output=True, text=True).stdout))
     shutil.copy(f"{HERE}/clock.cjs", f"{st}/usr/lib/clock.cjs")
@@ -130,10 +140,12 @@ def scan(source, on_pass=None, private=False):
         if disk:
             shutil.rmtree(os.path.dirname(disk))
     v = [r["verdict"] for r in runs.values()]
-    worst = "CAUGHT" if "CAUGHT" in v else "NOTHING SEEN" if set(v) == {"NOTHING SEEN"} and len(v) == len(PASSES) and not info["missing"] else "NOT TESTED"
+    worst = "CAUGHT" if "CAUGHT" in v else "NOTHING SEEN" if set(v) == {"NOTHING SEEN"} and len(v) == len(PASSES) else "NOT TESTED"
+    # What could not be tried is said plainly, next to the verdict
+    info["partial"] = sorted({x for r in runs.values() for x in r.get("partial", [])} | set(info["missing"]))[:12]
     opened = sorted({o for r in runs.values() for o in r["opened"]})
     facts = ",".join("read:" + o.lower().replace(" ", "-") for o in opened) or ("sent:bait" if worst == "CAUGHT" else "none")
-    return {"verdict": worst, "facts": facts, "why": "; ".join(info["notes"] + info["missing"]), **info, "passes": runs, "seconds": round(time.time() - t, 1)}
+    return {"verdict": worst, "facts": facts, "why": "; ".join(info["notes"]), **info, "passes": runs, "seconds": round(time.time() - t, 1)}
 
 
 def pack(folder):
@@ -160,10 +172,16 @@ def boot(folder, when="now", wall=150):
 
 def boot_disk(disk, when="now", wall=150):
     tmp = tempfile.mkdtemp()
+    # A blank disk for the home folder: big projects unpack there, not in memory.
+    # Sparse: only what is written takes room. Thrown away with tmp.
+    work = tmp + "/work.img"
+    with open(work, "wb") as f:
+        f.truncate(8 << 30)
+    subprocess.run(["/usr/sbin/mkfs.ext4", "-q", "-F", "-m", "0", "-O", "^has_journal", "-E", "lazy_itable_init=1,root_owner=0:0", work], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     jump = when == "jump"
     a = ["unshare", "-Urn", "qemu-system-x86_64", "-nodefaults", "-no-user-config", "-display", "none", "-no-reboot", "-m", "1536", "-cpu", "max", "-smp", "1" if when == "jump" else "2", "-net", "none",
          "-sandbox", "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny",
-         "-drive", f"file={DISK},format=raw,if=virtio,readonly=on", "-drive", f"file={disk},format=raw,if=virtio,readonly=on",
+         "-drive", f"file={DISK},format=raw,if=virtio,readonly=on", "-drive", f"file={disk},format=raw,if=virtio,readonly=on", "-drive", f"file={work},format=raw,if=virtio",
          "-kernel", KERNEL, "-serial", f"file:{tmp}/console", "-serial", "stdio",
          "-append", f"console=ttyS0 root=/dev/vda ro rootfstype=squashfs init=/guest.py panic=-1 quiet nowatchdog tsc=reliable clocksource=tsc room.skip={int(when == "skip" or bool(re.fullmatch(r"\d{4}-\d\d-\d\d", when)))} room.all={300000 if jump else 130} room.seconds={300000 if jump else 25} room.look={600 if jump else 0.3}"]
     a += ["-accel", "tcg", "-icount", "shift=0,sleep=off,align=off"] if jump else ["-accel", "kvm", "-accel", "tcg"]

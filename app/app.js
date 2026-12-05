@@ -72,6 +72,8 @@ function draw(s, start) {
     steps.append(step(clock(fetched.t), n ? `Code fetched, ${n} packages checked` : "Code fetched", "nothing", "done"));
     const name = s.source.split(/[/:]/).filter(Boolean).pop() || "project";
     showCode(name.replace(/\.git$/, ""), fetched.files || []);
+  } else if (s.done) {
+    steps.append(step(clock(s.result.seconds), "Code not fetched", "failed", "failed"));
   } else {
     const p = s.progress;
     steps.append(step("…", p ? `Downloading packages: ${p.done} of ${p.total}` : "Fetching the code and its packages", "run", "working"));
@@ -88,7 +90,7 @@ function draw(s, start) {
       steps.append(step("…", label, "run", "running"));
       running = false;
     } else {
-      steps.append(step("—", label, s.done ? "skipped" : "wait", s.done ? "skipped" : "waiting"));
+      steps.append(step("—", label, s.done ? "skipped" : "wait", s.done ? (fetched ? "skipped" : "not run") : "waiting"));
     }
   }
   lightBaits(opened);
@@ -111,7 +113,10 @@ function finish(s) {
     $("facts").hidden = false;
     $("facts").textContent = r.verdict === "CAUGHT" ? `${r.facts}\ncode ${r.tree}` : `code ${r.tree}`;
   }
-  const notes = [r.why].filter(Boolean).join(" ");
+  const node = Object.values(r.passes || {}).map((p) => p.node).find(Boolean);
+  const b = r.before;
+  const was = b ? `This exact version was tested ${b.times === 1 ? "once" : b.times + " times"} before; last time: ${(STATE[b.verdict] || ["", b.verdict])[1]}, on ${new Date(b.at * 1000).toLocaleDateString()}.` : "";
+  const notes = [was, r.why, node ? `Ran with Node ${node}.` : "", r.partial && r.partial.length ? `Not tried: ${r.partial.join("; ")}.` : ""].filter(Boolean).join(" ");
   $("notes").hidden = !notes;
   $("notes").textContent = notes ? `Notes: ${notes}` : "";
   const out = Object.values(r.passes || {}).map((p) => p.output).filter(Boolean).join("\n—\n");
@@ -172,6 +177,7 @@ $("form").addEventListener("submit", async (ev) => {
   $("facts").hidden = $("notes").hidden = $("details").hidden = true;
   $("room").classList.add("busy");
   lightBaits([]);
+  reset();
   try {
     const { id } = await api("/api/scan", { source, private: $("private").checked });
     follow(id);
@@ -179,6 +185,17 @@ $("form").addEventListener("submit", async (ev) => {
     fail(e.message);
   }
 });
+
+// A new test starts from an empty room: nothing of the previous project stays.
+function reset() {
+  $("code").replaceChildren(el("span", "dim", "your project"));
+  $("steps").replaceChildren();
+  $("verdict").dataset.v = "WAIT";
+  $("word").textContent = "Testing…";
+  $("say").textContent = "Fetching the code. Nothing runs on this computer.";
+  $("facts").textContent = $("notes").textContent = $("output").textContent = "";
+  $("elapsed").textContent = "";
+}
 
 $("copy").addEventListener("click", async () => {
   await navigator.clipboard.writeText($("sharecode").textContent).catch(() => {});
