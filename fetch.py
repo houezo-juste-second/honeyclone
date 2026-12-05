@@ -108,6 +108,9 @@ def where(url):
     raise Refused("give a git link like https://github.com/name/project or https://gitlab.com/name/project")
 
 
+WINDOWS_GCM = "/mnt/c/Program Files/Git/mingw64/bin/git-credential-manager.exe"
+
+
 def from_git(url, tar_path, private=False):
     """Git link -> tar with every file, and the exact fingerprint.
 
@@ -122,7 +125,10 @@ def from_git(url, tar_path, private=False):
     d = tempfile.mkdtemp()
     if private:
         cmd = ["git", "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.ssh.allow=always", "-c", "fetch.fsckObjects=true"]
-        env = {k: v for k, v in os.environ.items() if k in ("HOME", "SSH_AUTH_SOCK", "PATH", "XDG_CONFIG_HOME", "GIT_SSH_COMMAND")} | {"GIT_TERMINAL_PROMPT": "0", "LANG": "C.UTF-8"}
+        env = {k: v for k, v in os.environ.items() if k in ("HOME", "SSH_AUTH_SOCK", "PATH", "XDG_CONFIG_HOME", "GIT_SSH_COMMAND")} | {"GIT_TERMINAL_PROMPT": "0", "LANG": "C.UTF-8", "GCM_INTERACTIVE": "never", "WSLENV": "GCM_INTERACTIVE"}
+        # Under WSL, with no helper of its own: use the sign-in saved by Git for Windows
+        if os.path.exists(WINDOWS_GCM) and not subprocess.run(["git", "config", "--get", "credential.helper"], capture_output=True, env=env).stdout.strip():
+            cmd += ["-c", "credential.helper=" + WINDOWS_GCM.replace(" ", r"\ ")]
     else:
         cmd, env = GIT, ENV
     try:
@@ -132,7 +138,9 @@ def from_git(url, tar_path, private=False):
         try:
             git("fetch", "-q", "--depth", "1", "--no-tags", "--no-recurse-submodules", address, ref or "HEAD")
         except subprocess.SubprocessError:
-            raise Refused("this project cannot be downloaded" + ("" if private else " (private? clone it yourself, or add --private)"))
+            if private:
+                raise Refused(f"no access to this project from this computer. Sign in once: open a Windows terminal and run  git ls-remote {address}  then test again")
+            raise Refused("this project cannot be downloaded (private? tick private access)")
         tree = git("rev-parse", "FETCH_HEAD^{tree}").decode().strip()
         commit = git("rev-parse", "FETCH_HEAD").decode().strip()
         # Not "git archive": a project can hide files from it.
