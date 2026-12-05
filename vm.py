@@ -82,6 +82,7 @@ def build():
     shutil.copy(f"{st}/etc/hc/ca.pem", f"{st}/etc/ssl/certs/ca-certificates.crt")
     os.symlink("/etc/ssl/certs/ca-certificates.crt", f"{st}/usr/lib/ssl/cert.pem")
     os.symlink("/etc/ssl/certs", f"{st}/usr/lib/ssl/certs")
+    shutil.copy("/etc/ssl/openssl.cnf", f"{st}/usr/lib/ssl/openssl.cnf")  # openssl req needs it
     # C and C++ (gcc, g++, make, cmake), from the Ubuntu archive (tools/setup/ccdl.sh)
     cc = home + "/tools/ccroot/usr"
     if os.path.isdir(cc):
