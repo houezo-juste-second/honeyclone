@@ -13,3 +13,4 @@ print("machine", round(time.time() - t, 1), "s, inside", r.get("inside_seconds")
 for k, v in (r.get("took") or {}).items():
     print(f"   {v:6} {k}")
 shutil.rmtree(out)
+print("   out:", " | ".join(r.get("output", "").strip().splitlines()[-6:])[:700])
