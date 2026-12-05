@@ -203,7 +203,9 @@ def main():
         log = open("/run/log", "ab")
         ours, theirs = socket.socketpair() if cmdline.get("room.skip") == "1" else (None, None)
         builds = c.split()[0] in ("go", "gno")
-        limit = time.monotonic() + (90 if builds else float(cmdline["room.seconds"]))
+        # a server never ends by itself: once started it stays on, watched, in the background
+        server = bool(re.match(r"npm run (start|dev|serve|preview|watch)(?![\w-])", c))
+        limit = time.monotonic() + (90 if builds else min(8, float(cmdline["room.seconds"])) if server else float(cmdline["room.seconds"]))
         started = subprocess.Popen(c, shell=True, cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, preexec_fn=lambda: drop(theirs))
         if ours:
             clock = skip.Clock(socket.recv_fds(ours, 1, 1)[1][0])

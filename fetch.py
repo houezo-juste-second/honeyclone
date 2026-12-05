@@ -327,7 +327,7 @@ def packages(tar_path, out):
         if ".." in where.split("/") or not re.fullmatch(PLACE, where):
             missing.append("odd package place skipped")
         elif not url.startswith(REGISTRY) or not re.search(r"sha512-[A-Za-z0-9+/=]+", sri):
-            missing.append("not from the npm registry: " + re.sub(r"[^\w./:@-]", "?", url)[:80])
+            missing.append("package not from the npm registry: " + re.sub(r"[^\w./:@-]", "?", where.rsplit("node_modules/", 1)[-1])[:80])
         else:
             jobs.append((where, url, re.search(r"sha512-([A-Za-z0-9+/=]+)", sri)[1]))
     if len(jobs) > MAX_PACKAGES:
