@@ -259,7 +259,7 @@ G = "git -c user.name=awa -c user.email=awa@awa-laptop.local"
 GIT_OPEN = (f"[ -e .git/HEAD ] || {{ git init -q && git add -A >/dev/null 2>&1 && {G} commit -q --no-verify -m start >/dev/null 2>&1; }}; "
             "git status --short | head -5; git log -1 --oneline; git remote -v | head -3; git fetch --all -q 2>&1 | head -2; true")
 GIT_HANDIN = (f"echo >> .awa-notes; git add -A >/dev/null 2>&1; {G} commit -q -m 'my solution' 2>&1 | head -3; "
-              "git init -q --bare "$HOME/.hand-in.git"; git push -q "$HOME/.hand-in.git" HEAD 2>&1 | head -2; true")
+              "git init -q --bare ~/.hand-in.git; git push -q ~/.hand-in.git HEAD 2>&1 | head -2; true")
 
 
 def editor_and_agent(repo):
