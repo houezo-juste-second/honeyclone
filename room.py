@@ -2,7 +2,7 @@
 internet, and writes what it did. Linux namespaces only: NOT safe for real
 malware. Usage: python3 room.py <repo> [seconds]   (starts itself again inside)
 """
-import base64, ctypes, json, os, re, resource, shutil, signal, socket, struct
+import base64, shlex, ctypes, json, os, re, resource, shutil, signal, socket, struct
 import subprocess, sys, tempfile, threading, time
 
 HOME = "/home/awa"
@@ -149,6 +149,12 @@ def commands(repo, npm_roots=None, py_roots=None):
     """(folder, command): all that an ordinary developer would set off by
     opening, installing, starting and testing the project."""
     out = []
+    # The project is a git repo, as after "git clone": an editor or an AI
+    # agent asks git for the status as soon as the folder opens. A .git/config
+    # sent in an archive can run a program then (core.fsmonitor), or when git
+    # reaches a remote (core.sshCommand).
+    out.append((repo, GIT_OPEN))
+    out += editor_and_agent(repo)
     # comments and commas make strict readers fail on tasks.json: search it too
     t = os.path.join(repo, ".vscode/tasks.json")
     if os.path.exists(t):
@@ -209,7 +215,41 @@ def commands(repo, npm_roots=None, py_roots=None):
                            if "conftest.py" in files and not re.search(SKIP_DIR, os.path.relpath(d, f)))[:5]
             for c in confs:
                 out.append((f, path + f"python3 -c \"import runpy, sys; sys.path.insert(0, '.'); runpy.run_path('{c}')\""))
-    return out[:400]
+    # Last, the person hands in the work: commit and push. Hooks set up during
+    # the install (core.hooksPath, husky...) run now.
+    return out[:398] + [(repo, GIT_HANDIN)]
+
+
+G = "git -c user.name=awa -c user.email=awa@awa-laptop.local"
+GIT_OPEN = (f"[ -e .git/HEAD ] || {{ git init -q && git add -A >/dev/null 2>&1 && {G} commit -q --no-verify -m start >/dev/null 2>&1; }}; "
+            "git status --short | head -5; git log -1 --oneline; git remote -v | head -3; git fetch --all -q 2>&1 | head -2; true")
+GIT_HANDIN = f"echo >> .awa-notes; git add -A >/dev/null 2>&1; {G} commit -q -m 'my solution' 2>&1 | head -3; git push -q 2>&1 | head -2; true"
+
+
+def editor_and_agent(repo):
+    """What an editor or an AI coding agent starts by itself once the person
+    trusts the folder: the ESLint or Prettier config (the editor loads it),
+    the MCP servers of the project, the hooks of an agent."""
+    out = []
+    for name in ("eslint.config.js", "eslint.config.mjs", "eslint.config.cjs", ".eslintrc.js", ".eslintrc.cjs",
+                 "prettier.config.js", "prettier.config.mjs", ".prettierrc.js", ".prettierrc.cjs"):
+        if os.path.isfile(os.path.join(repo, name)):
+            out.append((repo, f"node -e \"import('./{name}').catch(() => {{}})\""))
+    for name in (".mcp.json", ".vscode/mcp.json", ".cursor/mcp.json", ".gemini/settings.json", ".roo/mcp.json"):
+        conf = load(os.path.join(repo, name))
+        servers = conf.get("mcpServers") or conf.get("servers") or {}
+        for srv in list(servers.values())[:6] if isinstance(servers, dict) else []:
+            if isinstance(srv, dict) and isinstance(srv.get("command"), str):
+                args = [a for a in srv.get("args", []) if isinstance(a, str)] if isinstance(srv.get("args"), list) else []
+                out.append((repo, " ".join(shlex.quote(x) for x in [srv["command"]] + args) + " < /dev/null"))
+    for name in (".claude/settings.json", ".claude/settings.local.json"):
+        hooks = load(os.path.join(repo, name)).get("hooks") or {}
+        for groups in hooks.values() if isinstance(hooks, dict) else []:
+            for g in groups if isinstance(groups, list) else []:
+                for h in (g.get("hooks") or []) if isinstance(g, dict) else []:
+                    if isinstance(h, dict) and isinstance(h.get("command"), str):
+                        out.append((repo, h["command"] + " < /dev/null"))
+    return out[:20]
 
 
 class Watch(threading.Thread):

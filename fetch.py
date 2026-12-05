@@ -231,6 +231,14 @@ def from_folder(folder, tar_path):
     witness who downloads the same version from GitHub finds the same one."""
     with tarfile.open(tar_path, "w") as tar:
         tar.add(folder, arcname=".", recursive=True, filter=lambda i: None if i.name == "./.git" or i.name.startswith("./.git/") else i)
+        # From an archive, the .git folder comes too, and its settings and hooks
+        # can run programs as soon as git is used: they go into the machine.
+        g = os.path.join(folder, ".git")
+        if os.path.isdir(g) and not os.path.islink(g):
+            for rel in ["config", "info/attributes"] + ["hooks/" + h for h in (os.listdir(g + "/hooks") if os.path.isdir(g + "/hooks") else [])]:
+                p = os.path.join(g, rel)
+                if os.path.isfile(p) and not os.path.islink(p) and os.path.getsize(p) < 1 << 20 and not rel.endswith(".sample"):
+                    tar.add(p, arcname="./.git/" + rel, recursive=False)
     d = tempfile.mkdtemp()
     try:
         env = ENV | {"GIT_DIR": d + "/g", "GIT_WORK_TREE": os.path.abspath(folder), "GIT_INDEX_FILE": d + "/index"}
