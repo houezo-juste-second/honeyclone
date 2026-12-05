@@ -86,12 +86,36 @@ def unpack(to):
                     bad += 1
             link_bins(to)
             install_wheels(os.path.dirname(to))
+            describe_project(to, os.path.dirname(to))
             os._exit(1 if bad else 0)
         except BaseException:
             import traceback
             traceback.print_exc()
             os._exit(1)
     return os.waitpid(pid, 0)[1] == 0
+
+
+def describe_project(repo, home):
+    """What "pip install -e ." leaves behind, without running any build code:
+    a small description, so the project can ask its own name and version."""
+    import tomllib
+    try:
+        with open(repo + "/pyproject.toml", "rb") as f:
+            p = tomllib.load(f).get("project") or {}
+    except (OSError, ValueError):
+        return
+    name = p.get("name")
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][\w.-]{0,80}", name):
+        return
+    version = p.get("version") if isinstance(p.get("version"), str) else "0.0.0"
+    site = f"{home}/.local/lib/python3.12/site-packages"
+    safe_version = re.sub(r"[^\w.+]", "_", version)
+    d = f"{site}/{re.sub(r'[-.]+', '_', name)}-{safe_version}.dist-info"
+    os.makedirs(d, exist_ok=True)
+    open(d + "/METADATA", "w").write(f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n")
+    scripts = p.get("scripts") if isinstance(p.get("scripts"), dict) else {}
+    lines = [f"{k} = {v}\n" for k, v in scripts.items() if isinstance(v, str) and "\n" not in k + v]
+    open(d + "/entry_points.txt", "w").write("[console_scripts]\n" + "".join(lines))
 
 
 def install_wheels(home):
@@ -236,7 +260,7 @@ def main():
     for p in awake():
         os.kill(p, signal.SIGKILL)
     time.sleep(1.5)
-    said = open("/run/log", "rb").read()[-1500:] if cmds else b""
+    said = open("/run/log", "rb").read()[-8000:] if cmds else b""
     blob = [d for _, d in net.sent] + [b"".join(d for w, d in net.sent if w == "dns")]
     stolen = any(f in d for f in room.FORMS for d in blob)
     opened = sorted(watch.seen)
