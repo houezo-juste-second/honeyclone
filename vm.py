@@ -5,7 +5,9 @@ from concurrent.futures import ThreadPoolExecutor
 import fetch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DISK, KERNEL = os.path.expanduser("~/baitroom-vm/root.sq"), os.path.expanduser("~/baitroom-vm/kernel")
+# HC_IMAGE: a second image for trials while a long run uses the first
+DISK = os.environ.get("HC_IMAGE") or os.path.expanduser("~/baitroom-vm/root.sq")
+KERNEL = os.path.expanduser("~/baitroom-vm/kernel")
 WSL_KERNEL = "/mnt/c/Program Files/WSL/tools/kernel"
 MAX_REPORT = 1 << 20
 NODES = {20: "~/.nvm/versions/node/v20.20.2/bin/node", 22: "~/tools/node-v22.23.5-linux-x64/bin/node"}
@@ -168,6 +170,22 @@ def scan(source, on_pass=None, private=False):
                 list(ex.map(one, group))
                 if any(r["verdict"] == "CAUGHT" for r in runs.values()):
                     break
+                # A tool was missing that Honeyclone may bring: bring it, test again
+                import toolbox
+                lack = {m.split(": ", 1)[1] for r in runs.values() for m in r.get("partial", []) if m.startswith("tool not in the machine: ")}
+                extra = {t: "" for t in lack if t in toolbox.ALLOWED and t not in info.get("tools", [])}
+                if extra:
+                    n, m = toolbox.bring(extra, out, fetch.get)
+                    info["notes"] += n
+                    info["missing"] += m
+                    info["tools"] = sorted(set(info.get("tools", [])) | set(extra))
+                    shutil.rmtree(os.path.dirname(disk))
+                    disk = pack(out)
+                    for w in group:
+                        runs.pop(w, None)
+                    list(ex.map(one, group))
+                    if any(r["verdict"] == "CAUGHT" for r in runs.values()):
+                        break
     except fetch.Refused as e:
         return {"verdict": "NOT TESTED", "why": str(e), "seconds": round(time.time() - t, 1)}
     finally:

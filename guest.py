@@ -308,6 +308,8 @@ def main():
     node = room.pick_node(room.wanted_node(root + "/repo"), [int(m) for m in os.listdir("/usr/node")])
     env = {"HOME": root, "USER": "awa", "PYTHONPATH": root + "/repo:" + root + "/repo/src", "PATH": f"{root}/.local/bin:{root}/repo/node_modules/.bin:/usr/node/{node}/bin:/usr/go/bin:/usr/bin:/bin", "GNOROOT": "/usr/gno", "GOFLAGS": "-mod=mod", "GOPROXY": "off", "GOCACHE": "/tmp/gocache", "GOTOOLCHAIN": "local", "CGO_ENABLED": "0", "CI": "", "LANG": "C.UTF-8"}
     env["PATH"] += ":/usr/rust/bin:/usr/foundry"
+    if os.path.isdir("/run/repo/tools"):  # Go, Bun, Deno brought for this project (toolbox.py) come first
+        env["PATH"] = "/run/repo/tools/go/bin:/run/repo/tools/bin:" + env["PATH"]
     env |= {k: v for k, (v, _) in room.ENV_BAIT.items()}  # tokens, as on a developer laptop (invented)
     # every program trusts the machine's own authority: HTTPS is read by the fake internet
     ca = "/etc/ssl/certs/ca-certificates.crt"

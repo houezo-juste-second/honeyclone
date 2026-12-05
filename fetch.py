@@ -292,7 +292,7 @@ def fits(p):
 
 def project_files(tar_path):
     """The few files that say which packages a project needs, and its folders."""
-    want = ("package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "pnpm-workspace.yaml", "go.mod", "go.sum", "Cargo.toml", "Cargo.lock", "foundry.toml")
+    want = ("package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "pnpm-workspace.yaml", "go.mod", "go.sum", "Cargo.toml", "Cargo.lock", "foundry.toml", "bun.lock", "bunfig.toml", "deno.json", "deno.jsonc", "deno.lock")
     files, dirs = {}, set()
     with tarfile.open(tar_path) as t:
         for i in t:
@@ -481,5 +481,8 @@ def bring(source, out, private=False, progress=None):
     gomods, n3, m3 = gofetch.bring(files.get, names, out, MAX_ALL)
     crates, n4, m4, _ = rustfetch.bring(files.get, names, out, MAX_ALL)
     solcs, n5, m5 = solfetch.bring(tar, names, out)
-    return {**info, "packages": len(places), "wheels": wheels, "gomods": gomods, "crates": crates, "solcs": solcs,
-            "notes": notes + n2 + n3 + n4 + n5, "missing": missing + m2 + m3 + m4 + m5 + info.pop("sub_notes", [])}
+    import toolbox  # Go, Bun, Deno when the project needs them and the machine lacks them
+    tools = toolbox.wanted({k: v for k, v in files.items() if k != "<dirs>"})
+    n6, m6 = toolbox.bring(tools, out, get)
+    return {**info, "packages": len(places), "wheels": wheels, "gomods": gomods, "crates": crates, "solcs": solcs, "tools": sorted(tools),
+            "notes": notes + n2 + n3 + n4 + n5 + n6, "missing": missing + m2 + m3 + m4 + m5 + m6 + info.pop("sub_notes", [])}
