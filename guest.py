@@ -182,7 +182,9 @@ def main():
     for d, dirs, files in os.walk(root):
         for x in [d] + [f"{d}/{f}" for f in files]:
             os.chown(x, 1000, 1000, follow_symlinks=False)
+    t0 = time.time()
     complete = unpack(root + "/repo")
+    took = {"unpack": round(time.time() - t0, 1)}
     cmds, watch, net = room.commands(root + "/repo"), room.Watch(root), room.Net()
     watch.start()
     node = room.pick_node(room.wanted_node(root + "/repo"), [int(m) for m in os.listdir("/usr/node")])
@@ -200,11 +202,12 @@ def main():
             short = True  # some commands were never tried
             break
         ran += 1
+        t1 = time.time()
         log = open("/run/log", "ab")
         ours, theirs = socket.socketpair() if cmdline.get("room.skip") == "1" else (None, None)
         builds = c.split()[0] in ("go", "gno")
         # a server never ends by itself: once started it stays on, watched, in the background
-        server = bool(re.match(r"npm run (start|dev|serve|preview|watch)(?![\w-])", c))
+        server = bool(re.match(r"npm run (start|dev|serve|preview|watch)(?![\w-])", c) or re.match(r"npm run \S*watch", c))
         limit = time.monotonic() + (90 if builds else min(8, float(cmdline["room.seconds"])) if server else float(cmdline["room.seconds"]))
         started = subprocess.Popen(c, shell=True, cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, preexec_fn=lambda: drop(theirs))
         if ours:
@@ -218,15 +221,18 @@ def main():
             cannot.append(c[:60])
         else:
             started_ok += 1
+        took[f"{len(took)}:{c[:40]}"] = round(time.time() - t1, 1)
         if builds and started.poll() is None:
             short = True  # it was still being built
         for p in awake(started.pid) if time.monotonic() >= limit and folder != root + "/repo" else []:
             os.kill(p, signal.SIGKILL)
     # What still runs in the background (servers, detached children) gets a
     # last moment to act before the machine stops
-    last = min(end, time.monotonic() + 20)
+    t1 = time.time()
+    last = min(end, time.monotonic() + 10)
     while awake() and time.monotonic() < last:
         time.sleep(float(cmdline.get("room.look", "0.3")))
+    took["last wait"] = round(time.time() - t1, 1)
     for p in awake():
         os.kill(p, signal.SIGKILL)
     time.sleep(1.5)
@@ -242,7 +248,7 @@ def main():
     failed = not cmds or not started_ok or (root + "/repo", "unreadable-vscode-tasks") in cmds  # unknown: what runs when the folder opens
     print(json.dumps({"verdict": "CAUGHT" if stolen or opened else "NOT TESTED" if failed else "NOTHING SEEN", "opened": opened, "secret_sent": stolen, "partial": partial, "node": node,
                       "contacts": sorted({w for w, _ in net.sent})[:50], "ran": [c[:120] for _, c in cmds[:ran]][:30], "commands": len(cmds), "date": time.strftime("%Y-%m-%d", time.gmtime(start)),
-                      "skipped": round(sum(c.skipped for c in clocks)), "inside_seconds": round(time.time() - start), "output": said.decode(errors="replace")}), file=out, flush=True)
+                      "skipped": round(sum(c.skipped for c in clocks)), "inside_seconds": round(time.time() - start), "took": took, "output": said.decode(errors="replace")}), file=out, flush=True)
     os.fsync(out.fileno())
 
 

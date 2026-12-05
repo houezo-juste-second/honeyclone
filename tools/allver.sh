@@ -5,5 +5,5 @@ python3 -u full_trial.py traps 2>&1 | grep -E '^(  |!!)'
 echo "#### normal"
 python3 -u full_trial.py normal 2>&1 | grep -E '^(  |!!)'
 echo "#### real"
-PYTHONPATH=. python3 -u tools/real.py https://github.com/houezo-juste-second/sesame https://github.com/antfu/ni https://github.com/arcanis/clipanion https://github.com/OpenZeppelin/ethernaut
+PYTHONPATH=. python3 -u tools/real.py https://github.com/houezo-juste-second/sesame https://github.com/antfu/ni https://github.com/arcanis/clipanion https://github.com/OpenZeppelin/ethernaut https://github.com/pallets/click
 echo "#### done"

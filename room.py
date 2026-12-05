@@ -112,6 +112,21 @@ def pick_node(want, have):
     return have[-1]
 
 
+def covered(top, folder, name):
+    """True when a script of the top folder already runs `name` in this
+    workspace: npm run dev -w web, turbo run dev, pnpm -r dev..."""
+    me = load(os.path.join(folder, "package.json")).get("name")
+    me = [x for x in (me if isinstance(me, str) else None, os.path.basename(folder)) if x]
+    for t in top:
+        if not re.search(r"(?<![\w:-])" + re.escape(name) + r"(?![\w:-])", t):
+            continue
+        if re.search(r"--workspaces\b|(?<!\S)-ws\b|\bturbo\b|\blerna\b|\bnx\b|pnpm (-r|--recursive)\b|workspaces (run|foreach)", t):
+            return True
+        if any(re.search(r"(-w|--workspace|--filter|-F|--cwd|-C|--prefix|workspace|cd)[ =]\S*" + re.escape(m) + r"(?![\w-])", t) for m in me):
+            return True
+    return False
+
+
 def commands(repo):
     """(folder, command): all that an ordinary developer would set off by
     opening, installing, starting and testing the project."""
@@ -134,9 +149,10 @@ def commands(repo):
             out += [(d, c) for c in scripts(d, LIFE[:3])]
     out += [(repo, c) for c in scripts(repo, LIFE[:3])]
     out += [(repo, c) for c in scripts(repo, LIFE[3:], wide=True)]
+    top = [v for v in (load(os.path.join(repo, "package.json")).get("scripts") or {}).values() if isinstance(v, str)]
     for w in workspace_folders(repo):  # each part of a monorepo, as its developer would
         out += [(w, c) for c in scripts(w, LIFE[:3])]
-        out += [(w, c) for c in scripts(w, LIFE[3:], wide=True)]
+        out += [(w, c) for c in scripts(w, LIFE[3:], wide=True) if not covered(top, w, c.split()[-1])]
     for f, c in (("install.sh", "sh install.sh"), ("setup.py", "python3 setup.py build"), ("main.py", "python3 main.py"), ("conftest.py", "python3 conftest.py"),
                  ("Makefile", "make"), ("go.mod", "go test -mod=mod ./... ; go run ."), ("gnowork.toml", "gno test ./..."), ("gnomod.toml", "gno test .")):
         if os.path.exists(os.path.join(repo, f)):
