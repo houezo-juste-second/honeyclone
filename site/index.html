@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Baitroom alerts</title>
+  <meta name="description" content="Public alerts about code that tried to steal keys and wallets. Kept on Gno, agreed by three witnesses, erased by nobody.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Crect x='1.5' y='1.5' width='19' height='19' rx='4' fill='none' stroke='%230e1a2b' stroke-width='2.5'/%3E%3Crect x='6.5' y='6.5' width='9' height='9' rx='2' fill='%23ffb020'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <header class="bar">
+    <a class="logo" href="#top"><i aria-hidden="true"></i>Baitroom</a>
+    <nav aria-label="Sections">
+      <a href="#recent">Last alerts</a>
+      <a href="#circles">Circles</a>
+      <a href="#desk">Witness desk</a>
+      <a href="#how">How it works</a>
+    </nav>
+    <button class="wallet" id="connect" type="button">Connect Adena</button>
+  </header>
+
+  <main id="top">
+    <section class="ask">
+      <div>
+        <h1>Before you open a repo, ask the chain.</h1>
+        <p class="lead">Each alert names one exact version of code that reached for fake keys and wallets in a sealed machine. Three witnesses saw it apart from each other. Nobody can erase it.</p>
+        <form id="lookup" autocomplete="off">
+          <label class="sr" for="what">GitHub link or code fingerprint</label>
+          <div class="field">
+            <input id="what" class="mono" placeholder="https://github.com/name/project  or a fingerprint" spellcheck="false">
+            <button class="go" id="ask" type="submit">Look up</button>
+          </div>
+          <p class="hint">A link to a repo, a branch or a commit, or the 40-character git tree fingerprint that the Baitroom app prints.</p>
+        </form>
+      </div>
+      <div class="answer" id="answer" data-v="idle" aria-live="polite">
+        <p class="word" id="word">Ask about a version.</p>
+        <p class="say" id="say">We look it up in the circles you trust. There is no answer that means safe: only alert, disputed, being tested, or nothing recorded.</p>
+        <dl class="facts" id="facts" hidden></dl>
+        <ol class="bycircle" id="bycircle"></ol>
+      </div>
+    </section>
+
+    <section id="recent" class="block">
+      <div class="head">
+        <h2>Last alerts</h2>
+        <p class="sub" id="recentnote">Read from the alerts realm on Gno.</p>
+      </div>
+      <div class="ledger" role="table" aria-label="Last alerts">
+        <div class="row th" role="row"><span role="columnheader">Code</span><span role="columnheader">State</span><span role="columnheader">What it did</span><span role="columnheader">Circle</span><span role="columnheader">Decided</span></div>
+        <div id="ledger"></div>
+      </div>
+    </section>
+
+    <section id="circles" class="block two">
+      <div>
+        <h2>Circles you trust</h2>
+        <p class="body">A circle is a group of witnesses and three arbiters, fixed forever when it is made. There is no list for the whole world, because anyone could fill one with invented accounts. You choose whom to believe; this list stays in your browser.</p>
+        <form id="addcircle" class="inline" autocomplete="off">
+          <label class="sr" for="circleid">Circle id</label>
+          <input id="circleid" class="mono" placeholder="g1…:circle-name" spellcheck="false">
+          <button type="submit" class="ghost">Add circle</button>
+        </form>
+        <p class="error" id="circleerror" hidden></p>
+      </div>
+      <ul class="circles" id="circlelist"></ul>
+    </section>
+
+    <section id="desk" class="block">
+      <div class="head">
+        <h2>Witness desk</h2>
+        <p class="sub" id="whoami">Connect Adena to lock or open an answer.</p>
+      </div>
+      <div class="desk">
+        <form id="join" class="card" autocomplete="off">
+          <h3>Lock an answer</h3>
+          <p class="body">Test the code yourself with the Baitroom app, then paste the line it gives under “Copy for witnesses”. Your answer stays sealed until the opening time, so nobody can copy it.</p>
+          <label for="jcircle">Circle</label>
+          <select id="jcircle"></select>
+          <label for="jline">Fingerprint and what you saw</label>
+          <textarea id="jline" class="mono" rows="3" placeholder="7f9c38409dc7… read:.ssh/id_ed25519" spellcheck="false"></textarea>
+          <p class="hint" id="jbond">The bond of the circle is sent with your answer and comes back after the result.</p>
+          <button class="go" type="submit" id="jgo">Lock my answer</button>
+          <p class="error" id="jerror" hidden></p>
+        </form>
+        <div class="card">
+          <h3>Your rounds</h3>
+          <p class="body">Kept in this browser with the secret salt of each answer. Without the salt you cannot open your answer: keep a copy.</p>
+          <ul class="rounds" id="rounds"></ul>
+          <div class="actions">
+            <button type="button" class="ghost" id="backup">Save a copy of my salts</button>
+            <button type="button" class="ghost" id="withdraw" hidden>Withdraw my bonds</button>
+          </div>
+          <p class="error" id="rerror" hidden></p>
+        </div>
+      </div>
+    </section>
+
+    <section id="how" class="block">
+      <h2>How it works</h2>
+      <ol class="steps">
+        <li><b>A sealed machine.</b> The Baitroom app opens the unknown repo in a throwaway machine with no network card, full of invented keys, wallets and browser logins. It installs, starts and tests the project at five different dates.</li>
+        <li><b>Three witnesses.</b> If the code touches a bait, the app gives a fingerprint and the facts. Witnesses of a circle test the same version on their own computers and lock their answers, sealed.</li>
+        <li><b>A public alert.</b> When three sealed answers match, the alert is written on Gno. Anyone can read it, other realms can refuse that code, and a wrong alert can be challenged before three arbiters.</li>
+      </ol>
+      <p class="body note">The app runs on your computer only; the code it tests never runs outside the machine. Nothing on this page ever means “safe”.</p>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>Baitroom. Alerts live on Gno; this page only reads them and helps witnesses sign.</span>
+    <span class="mono" id="net"></span>
+  </footer>
+
+  <script src="config.js"></script>
+  <script src="site.js"></script>
+</body>
+</html>
