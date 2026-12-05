@@ -71,8 +71,13 @@ def build():
     # C and C++ (gcc, g++, make, cmake), from the Ubuntu archive (tools/setup/ccdl.sh)
     cc = home + "/tools/ccroot/usr"
     if os.path.isdir(cc):
-        shutil.copytree(cc, f"{st}/usr", symlinks=True, dirs_exist_ok=True,
-                        ignore=shutil.ignore_patterns("doc", "man", "info", "locale", "lintian", "bug", "perl*"))
+        for d, dirs, files in os.walk(cc):
+            dirs[:] = [x for x in dirs if x not in ("doc", "man", "info", "locale", "lintian", "bug") and not x.startswith("perl")]
+            to = os.path.join(f"{st}/usr", os.path.relpath(d, cc))
+            os.makedirs(to, exist_ok=True)
+            for x in files + [x for x in dirs if os.path.islink(os.path.join(d, x))]:
+                if not os.path.lexists(os.path.join(to, x)):  # what the machine has already stays
+                    shutil.copy2(os.path.join(d, x), os.path.join(to, x), follow_symlinks=False)
         for name, to in (("cc", "gcc"), ("c++", "g++"), ("cpp", "cpp-13")):
             if not os.path.lexists(f"{st}/usr/bin/{name}"):
                 os.symlink(to, f"{st}/usr/bin/{name}")

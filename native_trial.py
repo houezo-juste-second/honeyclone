@@ -65,7 +65,7 @@ CASES = [
 REAL = ["https://github.com/antirez/kilo", "https://github.com/sharkdp/hexyl", "https://github.com/foundry-rs/forge-template"]
 
 part = sys.argv[1] if len(sys.argv) > 1 else "all"
-for kind, name, files, good in CASES if part in ("all", "fake") else []:
+for kind, name, files, good in CASES if part in ("all", "fake") else [c for c in CASES if part in c[1]]:
     d = trial.write(files)
     t = time.time()
     try:
@@ -76,7 +76,7 @@ for kind, name, files, good in CASES if part in ("all", "fake") else []:
     p = next(iter(r.get("passes", {}).values()), {})
     print(f"{'  ' if r['verdict'] == good else '!!'} {kind:6} {name:32} {r['verdict']:13} {round(time.time()-t)}s {r.get('facts')} partial={r.get('partial')} notes={r.get('why')}", flush=True)
     print("        ran:", [c[:60] for c in p.get("ran", [])][-6:], "| out:", " | ".join(p.get("output", "").strip().splitlines()[-3:])[:300], flush=True)
-for url in REAL if part in ("all", "real") else []:
+for url in REAL if part in ("all", "real") else [u for u in REAL if part in u]:
     t = time.time()
     try:
         r = vm.scan(url)
