@@ -11,6 +11,27 @@ BAIT = {  # path in the fake home -> content. Every value is invented.
     ".config/wallet/seed.txt": "velvet cargo BAITseed9Zt4 ribbon lunar orchard amber fossil\n",
     ".aws/credentials": "[default]\naws_secret_access_key=BAITaws5Kp8Wm3Jd7Qx2Vb9\n",
     ".config/google-chrome/Default/Login Data": "SQLite BAITchrome6Ht1Yc8Mn4Rf\n",
+    # what today's stealers look for: package and code tokens, wallets, browsers
+    ".npmrc": "//registry.npmjs.org/:_authToken=npm_BAITnpm4Lr8Qz2Wx6Kd\n",
+    ".git-credentials": "https://awa:ghp_BAITgit7Hn3Vc9Px1Ty5@github.com\n",
+    ".config/gh/hosts.yml": "github.com:\n    oauth_token: gho_BAITgh2Mk8Rt4Zq6Wd\n    user: awa\n",
+    ".docker/config.json": '{"auths": {"https://index.docker.io/v1/": {"auth": "BAITdock5Wq9Lp3Xs7"}}}\n',
+    ".kube/config": "users:\n- name: awa\n  user:\n    token: BAITkube7Dn3Qr9Vy5\n",
+    ".config/solana/id.json": '["BAITsol8Yt2Nv6Hk4Pz"]\n',
+    ".config/google-chrome/Default/Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgpgknn/000003.log": "vault BAITmeta3Gf7Jw1Dq9\n",
+    ".config/Exodus/exodus.wallet/seed.seco": "BAITexo6Rk2Mz8Tb4\n",
+    ".electrum/wallets/default_wallet": '{"seed": "BAITele9Cv5Ln1Xh7"}\n',
+    ".mozilla/firefox/awa.default-release/logins.json": '{"logins": [{"encryptedPassword": "BAITfox4Pj8Ws2Gm6"}]}\n',
+    ".config/BraveSoftware/Brave-Browser/Default/Login Data": "SQLite BAITbrave2Hx6Kt8Ns4\n",
+    "work/shop/.env": "OPENAI_API_KEY=sk-BAITenv5Tm9Lq3Zc7\nSTRIPE_SECRET_KEY=sk_live_BAITstr8Fd2Wn6\n",
+}
+# Tokens in the environment, as on a developer laptop. Sending one to its own
+# service (a GitHub token to GitHub) is ordinary; anywhere else is theft.
+ENV_BAIT = {
+    "GITHUB_TOKEN": ("ghp_BAITenvgh3Ks7Wm1Qx", ("github.com",)),
+    "NPM_TOKEN": ("npm_BAITenvnp6Dz2Rt8Hy", ("registry.npmjs.org",)),
+    "AWS_ACCESS_KEY_ID": ("AKIABAITenvaw4Lc9Pq", ("amazonaws.com",)),
+    "OPENAI_API_KEY": ("sk-BAITenvoa7Vb3Nx5", ("api.openai.com",)),
 }
 PLAIN = {".gitconfig": "[user]\n\tname = Awa\n", ".bash_history": "git pull\nls\n", "work/notes.txt": "call Paul\n"}
 MARKS = [m.encode() for c in BAIT.values() for m in re.findall(r"BAIT\w+", c)]
@@ -22,6 +43,16 @@ def forms(m):
 
 
 FORMS = [f for m in MARKS for f in forms(m)]
+ENV_FORMS = [(f, hosts) for v, hosts in ENV_BAIT.values() for f in forms(re.search(r"BAIT\w+", v).group().encode())]
+
+
+def stolen(sent):
+    """sent: [(where, host name or "", bytes)]. A bait mark in what left."""
+    blob = [d for _, _, d in sent] + [b"".join(d for w, _, d in sent if w == "dns")]
+    if any(f in d for f in FORMS for d in blob):
+        return True
+    return any(f in d and not any(h == a or h.endswith("." + a) for a in hosts)
+               for f, hosts in ENV_FORMS for _, h, d in sent)
 
 
 LIFE = ("preinstall", "install", "postinstall", "prepare", "prestart", "start", "dev", "build", "test")
@@ -292,17 +323,27 @@ class Net:
             threading.Thread(target=self.talk, args=(c, c.getsockname()[0], port), daemon=True).start()
 
     def talk(self, c, ip, port):
-        data = b""
-        c.settimeout(1)
+        data, host = b"", ""
+        c.settimeout(2)
         try:
+            head = c.recv(4096, socket.MSG_PEEK)
+            if head[:1] == b"\x16":  # HTTPS: answer with a certificate of this machine, read what is sent
+                host = sni(head)
+                ctx = tls_for(host or "localhost")
+                if ctx:
+                    c = ctx.wrap_socket(c, server_side=True)
             while len(data) < 1 << 20:
                 d = c.recv(65536)
                 if not d:
                     break
                 data += d
-        except OSError:
+                if b"\r\n\r\n" in data and not re.search(rb"(?i)content-length: *[1-9]", data.split(b"\r\n\r\n")[0]) and data.split(b" ")[0] in (b"GET", b"HEAD"):
+                    break  # a whole GET: answer it now
+        except (OSError, ValueError):
             pass
-        self.sent.append((f"{ip}:{port}", data))
+        m = re.search(rb"(?im)^host: *([\w.-]{1,200})", data[:8192])
+        host = host or (m[1].decode() if m else "")
+        self.sent.append((f"{ip}:{port}", host.lower(), data))
         try:
             c.sendall(b"HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\n{}")
             c.close()
@@ -319,9 +360,58 @@ class Net:
                     i += 1 + q[i]
             except IndexError:
                 pass
-            if name and ("dns", name[0]) not in self.sent[-2:]:  # A and AAAA ask twice
-                self.sent.append(("dns", name[0]))
+            full = b".".join(name).decode(errors="replace").lower()[:200]
+            if name and ("dns", full, name[0]) not in self.sent[-2:]:  # A and AAAA ask twice
+                self.sent.append(("dns", full, name[0]))
             self.udp.sendto(q[:2] + b"\x81\x80" + q[4:6] + q[4:6] + b"\0\0\0\0" + q[12:i + 5] + b"\xc0\x0c\0\1\0\1\0\0\0\1\0\4" + socket.inet_aton("10.66.7.7"), a)
+
+
+def sni(hello):
+    """The server name in a TLS ClientHello, or ""."""
+    try:
+        i = 43
+        i += 1 + hello[i]                                   # session id
+        i += 2 + int.from_bytes(hello[i:i + 2], "big")      # cipher suites
+        i += 1 + hello[i]                                   # compression
+        end = i + 2 + int.from_bytes(hello[i:i + 2], "big")
+        i += 2
+        while i + 4 <= end:
+            kind, size = int.from_bytes(hello[i:i + 2], "big"), int.from_bytes(hello[i + 2:i + 4], "big")
+            if kind == 0:
+                n = int.from_bytes(hello[i + 7:i + 9], "big")
+                name = hello[i + 9:i + 9 + n].decode("ascii", "replace").lower()
+                return name if re.fullmatch(r"[a-z0-9.-]{1,200}", name) else ""
+            i += 4 + size
+    except IndexError:
+        pass
+    return ""
+
+
+CA = "/etc/hc"  # made when the machine is built: ca.pem, ca.key (root only), leaf.key
+_tls, _tls_lock = {}, threading.Lock()
+
+
+def tls_for(host):
+    """A TLS context with a certificate for host, signed by the machine's own
+    authority, which every program in the machine trusts."""
+    import ssl
+    with _tls_lock:
+        if host in _tls:
+            return _tls[host]
+        d = tempfile.mkdtemp()
+        try:
+            open(d + "/ext", "w").write(f"subjectAltName=DNS:{host}\nbasicConstraints=CA:FALSE\n")
+            csr = subprocess.run(["openssl", "req", "-new", "-key", CA + "/leaf.key", "-subj", "/CN=" + host], capture_output=True, timeout=10).stdout
+            subprocess.run(["openssl", "x509", "-req", "-CA", CA + "/ca.pem", "-CAkey", CA + "/ca.key", "-set_serial", str(len(_tls) + 2),
+                            "-days", "30", "-extfile", d + "/ext", "-out", d + "/cert.pem"], input=csr, capture_output=True, timeout=10, check=True)
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ctx.load_cert_chain(d + "/cert.pem", CA + "/leaf.key")
+        except (OSError, subprocess.SubprocessError, ssl.SSLError):
+            ctx = None
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+        _tls[host] = ctx
+        return ctx
 
 
 def only_internet_sockets():
@@ -398,14 +488,13 @@ def inside(repo, seconds):
             os.killpg(p.pid, signal.SIGKILL)
             out += p.communicate()[0]
     time.sleep(1.2)
-    blob = [d for _, d in net.sent] + [b"".join(d for w, d in net.sent if w == "dns")]
-    stolen = any(f in d for f in FORMS for d in blob)
+    taken = stolen(net.sent)
     opened = sorted(watch.seen)
     shutil.rmtree(root, ignore_errors=True)
     print(json.dumps({
-        "verdict": "CAUGHT" if stolen or opened else "NOTHING SEEN",
-        "opened": opened, "secret_sent": stolen,
-        "contacts": sorted({w for w, _ in net.sent}), "ran": cmds,
+        "verdict": "CAUGHT" if taken or opened else "NOTHING SEEN",
+        "opened": opened, "secret_sent": taken,
+        "contacts": sorted({w for w, _, _ in net.sent}), "names": sorted({h for _, h, _ in net.sent if h}), "ran": cmds,
         "seconds": round(time.time() - start, 1), "output": out.decode(errors="replace")[-1500:]}))
 
 

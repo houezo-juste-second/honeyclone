@@ -21,8 +21,9 @@ for n, p in enumerate(todo, 1):
     first = next(iter(r["passes"].values()), {})
     line = {"path": p, "kind": "/".join(p.split("/")[1:3]), "verdict": r["verdict"], "facts": r["facts"],
             "contacts": sorted({c for x in r["passes"].values() for c in x.get("contacts", [])})[:8],
+            "names": sorted({c for x in r["passes"].values() for c in x.get("names", [])})[:12], "notes": r.get("notes", [])[:6],
             "partial": sorted({c for x in r["passes"].values() for c in x.get("partial", [])})[:6],
             "ran": [c[:80] for c in first.get("ran", [])][:8], "out": first.get("output", "")[-600:], "seconds": round(time.time() - t)}
     open(f"{H}/results.jsonl", "a").write(json.dumps(line) + "\n")
-    print(f"{n:4} {line['verdict']:13} {line['seconds']:4}s {p.split('/')[1]:5} {p.split('/')[3][:40]:40} {line['facts'][:50]} {','.join(line['contacts'])[:60]}", flush=True)
+    print(f"{n:4} {line['verdict']:13} {line['seconds']:4}s {p.split('/')[1]:5} {p.split('/')[3][:40]:40} {line['facts'][:50]} {','.join(line['names'])[:70]}", flush=True)
 print("#### done", flush=True)

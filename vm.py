@@ -1,6 +1,6 @@
 """Bait room in a throwaway virtual machine: no network card, no shared folder.
 Usage: python3 vm.py build | python3 vm.py scan <folder or GitHub link> | python3 vm.py <repo> [now|jump|skip|YYYY-MM-DD]"""
-import tarfile, json, os, re, shutil, subprocess, sys, tempfile, time
+import io, tarfile, json, os, re, shutil, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 import fetch
 
@@ -23,7 +23,7 @@ def build():
     for l in ("bin", "lib", "lib64", "sbin"):
         os.symlink("usr/bin" if l == "sbin" else f"usr/{l}", f"{st}/{l}")
     os.symlink("bin", f"{st}/usr/sbin")
-    tools = "python3.12 dash bash cat cp ls mkdir rm chmod chown sleep echo env head tail grep sed find tar id uname hostname whoami date ip base64 ldd git".split()
+    tools = "python3.12 dash bash cat cp ls mkdir rm chmod chown sleep echo env head tail grep sed find tar id uname hostname whoami date ip base64 ldd git curl wget openssl".split()
     libs = set()
     for t in tools:
         p = os.path.realpath(shutil.which(t))
@@ -68,6 +68,20 @@ def build():
     shutil.copytree(home + "/tools/gno/gnovm/stdlibs", f"{st}/usr/gno/gnovm/stdlibs")
     shutil.copytree(home + "/tools/gno/gnovm/tests/stdlibs", f"{st}/usr/gno/gnovm/tests/stdlibs")
     shutil.copytree(home + "/tools/gno/examples", f"{st}/usr/gno/examples")
+    # The machine's own certificate authority: the fake internet answers HTTPS
+    # with certificates it signs, so what code sends there can be read.
+    os.makedirs(f"{st}/etc/hc", exist_ok=True)
+    os.makedirs(f"{st}/etc/ssl/certs", exist_ok=True)
+    os.makedirs(f"{st}/usr/lib/ssl", exist_ok=True)
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "3650", "-subj", "/CN=Awa Laptop Root",
+                    "-keyout", f"{st}/etc/hc/ca.key", "-out", f"{st}/etc/hc/ca.pem"], check=True, capture_output=True)
+    subprocess.run(["openssl", "genrsa", "-out", f"{st}/etc/hc/leaf.key", "2048"], check=True, capture_output=True)
+    os.chmod(f"{st}/etc/hc", 0o700)
+    for k in ("ca.key", "leaf.key"):
+        os.chmod(f"{st}/etc/hc/{k}", 0o600)
+    shutil.copy(f"{st}/etc/hc/ca.pem", f"{st}/etc/ssl/certs/ca-certificates.crt")
+    os.symlink("/etc/ssl/certs/ca-certificates.crt", f"{st}/usr/lib/ssl/cert.pem")
+    os.symlink("/etc/ssl/certs", f"{st}/usr/lib/ssl/certs")
     # C and C++ (gcc, g++, make, cmake), from the Ubuntu archive (tools/setup/ccdl.sh)
     cc = home + "/tools/ccroot/usr"
     if os.path.isdir(cc):
@@ -196,10 +210,9 @@ def scan_sample(zip_path, passes=PASSES[:2], wall=200):
     t = time.time()
     out, disk, runs = tempfile.mkdtemp(), None, {}
     try:
-        with tarfile.open(out + "/repo.tar", "w"):
-            pass
-        for name in ("places.json", "links.json", "wheels.json"):  # no roots file: the project is the top folder
+        for name in ("places.json", "links.json", "wheels.json"):
             open(f"{out}/{name}", "w").write("[]")
+        notes = sample_packages(zip_path, out)
         shutil.copy(zip_path, out + "/sample.zip")
         disk = pack(out)
         for w in passes:
@@ -214,7 +227,63 @@ def scan_sample(zip_path, passes=PASSES[:2], wall=200):
     opened = sorted({o for r in runs.values() for o in r["opened"]})
     worst = "CAUGHT" if "CAUGHT" in v else "NOTHING SEEN" if set(v) == {"NOTHING SEEN"} else "NOT TESTED"
     return {"verdict": worst, "facts": ",".join("read:" + o.lower().replace(" ", "-") for o in opened) or "none",
-            "passes": runs, "seconds": round(time.time() - t, 1)}
+            "passes": runs, "notes": notes, "seconds": round(time.time() - t, 1)}
+
+
+def sample_packages(zip_path, out):
+    """The packages a sample needs, as its victim's npm or pip would bring
+    them. Only its list of packages is read here (package.json, or the
+    requirements written in a Python package): nothing of it runs on this
+    computer. npm only resolves versions (--package-lock-only --ignore-scripts)."""
+    import zipfile
+    work = tempfile.mkdtemp()
+    tar = out + "/repo.tar"
+    notes = []
+    try:
+        with zipfile.ZipFile(zip_path) as z:
+            names = sorted((n for n in z.namelist() if not n.endswith("/") and "/node_modules/" not in n), key=lambda n: n.count("/"))
+            pkg = next((n for n in names if n.endswith("/package.json")), None)
+            req = next((n for n in names if n.endswith(("egg-info/requires.txt", "/requires.txt"))), None)
+            info = next((n for n in names if n.endswith("/PKG-INFO") or n.endswith(".dist-info/METADATA")), None)
+            with tarfile.open(tar, "w") as t:
+                def put(name, data):
+                    i = tarfile.TarInfo(name)
+                    i.size = len(data)
+                    t.addfile(i, io.BytesIO(data))
+                if pkg:
+                    data = json.loads(z.read(pkg, pwd=b"infected"))
+                    keep = {k: data[k] for k in ("name", "version", "dependencies", "optionalDependencies") if k in data}
+                    raw = json.dumps(keep).encode()
+                    open(work + "/package.json", "wb").write(raw)
+                    npm = os.path.dirname(os.path.expanduser(NODES[max(NODES)]))
+                    r = subprocess.run([npm + "/node", npm + "/../lib/node_modules/npm/bin/npm-cli.js", "install", "--package-lock-only", "--ignore-scripts",
+                                        "--no-audit", "--no-fund", "--legacy-peer-deps"], cwd=work, capture_output=True, timeout=240,
+                                       env={"PATH": npm + ":/usr/bin:/bin", "HOME": work, "npm_config_cache": os.path.expanduser("~/.baitroom-cache/npmcli")})
+                    put("package.json", raw)
+                    if os.path.exists(work + "/package-lock.json"):
+                        put("package-lock.json", open(work + "/package-lock.json", "rb").read())
+                    else:
+                        notes.append("its npm packages could not be listed: " + r.stderr.decode(errors="replace")[-120:])
+                lines = []
+                if req:
+                    lines = [l for l in z.read(req, pwd=b"infected").decode(errors="replace").splitlines() if l and not l.startswith("[")]
+                elif info:
+                    lines = [m for m in re.findall(r"(?m)^Requires-Dist: *([^;\n]+)$", z.read(info, pwd=b"infected").decode(errors="replace"))]
+                if lines:
+                    put("requirements.txt", "\n".join(lines[:60]).encode() + b"\n")
+        places, n1, m1 = fetch.packages(tar, out)
+        json.dump(places, open(out + "/places.json", "w"))
+        import pyfetch
+        wheels, n2, m2 = pyfetch.packages(tar, out, fetch.get)
+        # the sample is the project, at the top: run what its own files ask for
+        for name in ("npmroots.json", "pyroots.json"):
+            if os.path.exists(f"{out}/{name}"):
+                os.remove(f"{out}/{name}")
+        return notes + n1 + n2 + m1 + m2
+    except (zipfile.BadZipFile, ValueError, KeyError, OSError, subprocess.SubprocessError, fetch.Refused) as e:
+        return notes + [f"packages not brought: {type(e).__name__}"]
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def boot(folder, when="now", wall=150):

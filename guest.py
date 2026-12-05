@@ -307,6 +307,10 @@ def main():
     node = room.pick_node(room.wanted_node(root + "/repo"), [int(m) for m in os.listdir("/usr/node")])
     env = {"HOME": root, "USER": "awa", "PYTHONPATH": root + "/repo:" + root + "/repo/src", "PATH": f"{root}/.local/bin:{root}/repo/node_modules/.bin:/usr/node/{node}/bin:/usr/go/bin:/usr/bin:/bin", "GNOROOT": "/usr/gno", "GOFLAGS": "-mod=mod", "GOPROXY": "off", "GOCACHE": "/tmp/gocache", "GOTOOLCHAIN": "local", "CGO_ENABLED": "0", "CI": "", "LANG": "C.UTF-8"}
     env["PATH"] += ":/usr/rust/bin:/usr/foundry"
+    env |= {k: v for k, (v, _) in room.ENV_BAIT.items()}  # tokens, as on a developer laptop (invented)
+    # every program trusts the machine's own authority: HTTPS is read by the fake internet
+    ca = "/etc/ssl/certs/ca-certificates.crt"
+    env |= {"SSL_CERT_FILE": ca, "NODE_EXTRA_CA_CERTS": ca, "REQUESTS_CA_BUNDLE": ca, "CURL_CA_BUNDLE": ca, "GIT_SSL_CAINFO": ca}
     env |= {"FOUNDRY_OFFLINE": "true", "CARGO_NET_OFFLINE": "true", "CARGO_TARGET_DIR": root + "/.cargo-target"}
     if os.path.isdir("/run/repo/gomod"):  # the Go modules brought before, checked against go.sum
         env |= {"GOPROXY": "file:///run/repo/gomod", "GOSUMDB": "off"}
@@ -362,8 +366,7 @@ def main():
         os.kill(p, signal.SIGKILL)
     time.sleep(1.5)
     said = open("/run/log", "rb").read()[-8000:] if cmds else b""
-    blob = [d for _, d in net.sent] + [b"".join(d for w, d in net.sent if w == "dns")]
-    stolen = any(f in d for f in room.FORMS for d in blob)
+    stolen = room.stolen(net.sent)
     opened = sorted(watch.seen)
     log_text = open("/run/log", "rb").read().decode(errors="replace") if cmds else ""
     missing_tools = sorted(set(re.findall(r"(?m)(?:sh: \d+: |^)([\w.+-]{1,40}): (?:command )?not found", log_text)))[:8]
@@ -372,7 +375,7 @@ def main():
     # Not tested only when nothing of the project could run at all
     failed = not cmds or not started_ok or (root + "/repo", "unreadable-vscode-tasks") in cmds  # unknown: what runs when the folder opens
     print(json.dumps({"verdict": "CAUGHT" if stolen or opened else "NOT TESTED" if failed else "NOTHING SEEN", "opened": opened, "secret_sent": stolen, "partial": partial, "node": node,
-                      "contacts": sorted({w for w, _ in net.sent})[:50], "ran": [c[:120] for _, c in cmds[:ran]][:30], "commands": len(cmds), "date": time.strftime("%Y-%m-%d", time.gmtime(start)),
+                      "contacts": sorted({w for w, _, _ in net.sent})[:50], "names": sorted({h for _, h, _ in net.sent if h})[:50], "ran": [c[:120] for _, c in cmds[:ran]][:30], "commands": len(cmds), "date": time.strftime("%Y-%m-%d", time.gmtime(start)),
                       "skipped": round(sum(c.skipped for c in clocks)), "inside_seconds": round(time.time() - start), "took": took, "output": said.decode(errors="replace")}), file=out, flush=True)
     os.fsync(out.fileno())
 
