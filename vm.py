@@ -48,6 +48,8 @@ def build():
     libs.update(re.findall(r"(/\S+\.so\S*)", subprocess.run(["ldd", node], capture_output=True, text=True).stdout))
     shutil.copy(f"{HERE}/clock.cjs", f"{st}/usr/lib/clock.cjs")
     os.symlink("python3.12", f"{st}/usr/bin/python3")
+    for g in ("git-receive-pack", "git-upload-pack", "git-upload-archive"):  # push and fetch, even to a folder
+        os.symlink("git", f"{st}/usr/bin/{g}")
     os.symlink("dash", f"{st}/usr/bin/sh")
     shutil.copytree("/usr/lib/python3.12", f"{st}/usr/lib/python3.12", symlinks=True, ignore=shutil.ignore_patterns("test", "__pycache__", "idlelib", "*.a"))
     for so in os.listdir("/usr/lib/python3.12/lib-dynload"):
