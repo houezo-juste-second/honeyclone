@@ -68,6 +68,18 @@ def build():
     shutil.copytree(home + "/tools/gno/gnovm/stdlibs", f"{st}/usr/gno/gnovm/stdlibs")
     shutil.copytree(home + "/tools/gno/gnovm/tests/stdlibs", f"{st}/usr/gno/gnovm/tests/stdlibs")
     shutil.copytree(home + "/tools/gno/examples", f"{st}/usr/gno/examples")
+    # C and C++ (gcc, g++, make, cmake), from the Ubuntu archive (tools/setup/ccdl.sh)
+    cc = home + "/tools/ccroot/usr"
+    if os.path.isdir(cc):
+        shutil.copytree(cc, f"{st}/usr", symlinks=True, dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns("doc", "man", "info", "locale", "lintian", "bug", "perl*"))
+        for name, to in (("cc", "gcc"), ("c++", "g++"), ("cpp", "cpp-13")):
+            if not os.path.lexists(f"{st}/usr/bin/{name}"):
+                os.symlink(to, f"{st}/usr/bin/{name}")
+    # Rust (tools/setup/rustdl.sh) and Foundry
+    for src, to in ((home + "/tools/rust", f"{st}/usr/rust"), (home + "/tools/foundry", f"{st}/usr/foundry")):
+        if os.path.isdir(src):
+            shutil.copytree(src, to, symlinks=True, ignore=shutil.ignore_patterns("doc", "man"))
     for x in ("bin", "pkg", "src", "lib", "go.env", "VERSION"):
         y = f"{home}/tools/go/{x}"
         if os.path.isdir(y):
@@ -122,7 +134,8 @@ def scan(source, on_pass=None, private=False):
             if any(r["verdict"] == "CAUGHT" for r in list(runs.values())):
                 return None  # already caught: no need to wait for more machines
             # unpacking many packages inside the machine takes time too
-            r = boot_disk(disk, w, 170 + int(0.3 * (info["packages"] + info["wheels"])))
+            native = 400 if info.get("crates") or info.get("solcs") or info.get("gomods") else 200
+            r = boot_disk(disk, w, native + int(0.3 * (info["packages"] + info["wheels"]) + 0.2 * info.get("crates", 0)))
             runs[w] = r
             if on_pass:
                 on_pass(w, r)

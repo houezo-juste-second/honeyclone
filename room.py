@@ -179,10 +179,18 @@ def commands(repo, npm_roots=None, py_roots=None):
             out.append((repo, c))
     # the other languages, in whatever folder they live: backend/go.mod, native/Makefile...
     subs = project_dirs(repo)
-    for name, c, most in (("Makefile", "make", 4), ("go.mod", "go test -mod=mod ./... ; go run .", 6), ("gnomod.toml", "gno test .", 10)):
+    for name, c, most in (("go.mod", "go test -mod=mod ./... ; go run .", 6), ("gnomod.toml", "gno test .", 10),
+                          ("Cargo.lock", "cargo test --offline", 3), ("foundry.toml", "forge build && forge test", 3),
+                          ("CMakeLists.txt", 'cmake -S . -B "$HOME/.cmake-build" && cmake --build "$HOME/.cmake-build" -j2 && cd "$HOME/.cmake-build" && ctest', 2),
+                          ("configure", "./configure && make", 2), ("Makefile", "make", 4)):
         if name == "gnomod.toml" and os.path.exists(os.path.join(repo, "gnowork.toml")):
             continue
-        out += [(d, c) for d in [d for d in subs if os.path.isfile(os.path.join(d, name))][:most]]
+        found = [d for d in subs if os.path.isfile(os.path.join(d, name))]
+        if name in ("CMakeLists.txt", "Makefile", "configure"):  # the top one builds the rest
+            found = [d for d in found if not any(d.startswith(o + "/") for o in found)]
+            if name == "Makefile":
+                found = [d for d in found if not os.path.isfile(os.path.join(d, "configure"))]
+        out += [(d, c) for d in found[:most]]
     # Python tests, with the packages brought before (see pyfetch.py)
     site = os.path.dirname(repo) + "/.local/lib/python3.12/site-packages"
     pytest = os.path.isdir(site + "/pytest") or os.path.isdir(site + "/_pytest")

@@ -86,6 +86,8 @@ def unpack(to):
                     bad += 1
             link_bins(to)
             install_wheels(os.path.dirname(to))
+            bad += unpack_crates(os.path.dirname(to))
+            place_solcs(os.path.dirname(to))
             for r in roots("pyroots"):
                 describe_project(f"{to}/{r}" if r else to, os.path.dirname(to))
             os._exit(1 if bad else 0)
@@ -94,6 +96,42 @@ def unpack(to):
             traceback.print_exc()
             os._exit(1)
     return os.waitpid(pid, 0)[1] == 0
+
+
+def unpack_crates(home):
+    """Rust crates, opened here only, as a local copy of crates.io for cargo."""
+    try:
+        crates = json.load(open("/run/repo/crates.json"))
+    except (OSError, ValueError):
+        return 0
+    if not crates:
+        return 0
+    vendor, bad = f"{home}/.cargo-vendor", 0
+    os.makedirs(vendor, exist_ok=True)
+    for n, (name, version, sha) in enumerate(crates):
+        try:
+            with tarfile.open(f"/run/repo/c{n}.crate") as t:
+                t.extractall(vendor, filter=npm_modes)
+            open(f"{vendor}/{name}-{version}/.cargo-checksum.json", "w").write(json.dumps({"files": {}, "package": sha}))
+        except (OSError, tarfile.TarError):
+            bad += 1
+    os.makedirs(f"{home}/.cargo", exist_ok=True)
+    open(f"{home}/.cargo/config.toml", "w").write(
+        f'[source.crates-io]\nreplace-with = "here"\n[source.here]\ndirectory = "{vendor}"\n[net]\noffline = true\n')
+    return bad
+
+
+def place_solcs(home):
+    """Solidity compilers where forge looks for them (~/.svm/<v>/solc-<v>)."""
+    try:
+        versions = json.load(open("/run/repo/solcs.json"))
+    except (OSError, ValueError):
+        return
+    for n, v in enumerate(versions):
+        if re.fullmatch(r"\d+\.\d+\.\d+", str(v)):
+            os.makedirs(f"{home}/.svm/{v}", exist_ok=True)
+            shutil.copy(f"/run/repo/s{n}.solc", f"{home}/.svm/{v}/solc-{v}")
+            os.chmod(f"{home}/.svm/{v}/solc-{v}", 0o755)
 
 
 def roots(kind):
@@ -223,6 +261,8 @@ def main():
     watch.start()
     node = room.pick_node(room.wanted_node(root + "/repo"), [int(m) for m in os.listdir("/usr/node")])
     env = {"HOME": root, "USER": "awa", "PYTHONPATH": root + "/repo:" + root + "/repo/src", "PATH": f"{root}/.local/bin:{root}/repo/node_modules/.bin:/usr/node/{node}/bin:/usr/go/bin:/usr/bin:/bin", "GNOROOT": "/usr/gno", "GOFLAGS": "-mod=mod", "GOPROXY": "off", "GOCACHE": "/tmp/gocache", "GOTOOLCHAIN": "local", "CGO_ENABLED": "0", "CI": "", "LANG": "C.UTF-8"}
+    env["PATH"] += ":/usr/rust/bin:/usr/foundry"
+    env |= {"FOUNDRY_OFFLINE": "true", "CARGO_NET_OFFLINE": "true", "CARGO_TARGET_DIR": root + "/.cargo-target"}
     if os.path.isdir("/run/repo/gomod"):  # the Go modules brought before, checked against go.sum
         env |= {"GOPROXY": "file:///run/repo/gomod", "GOSUMDB": "off"}
     if cmdline.get("room.skip") == "1":
@@ -241,10 +281,14 @@ def main():
         t1 = time.time()
         log = open("/run/log", "ab")
         ours, theirs = socket.socketpair() if cmdline.get("room.skip") == "1" else (None, None)
-        builds = c.split()[0] in ("go", "gno")
+        builds = c.split()[0] in ("go", "gno", "cargo", "forge", "make", "cmake", "./configure")
         # a server never ends by itself: once started it stays on, watched, in the background
         server = bool(re.match(r"npm run (start|dev|serve|preview|watch)(?![\w-])", c) or re.match(r"npm run \S*watch", c))
-        limit = time.monotonic() + (90 if builds else min(8, float(cmdline["room.seconds"])) if server else float(cmdline["room.seconds"]))
+        # compiling (Go, Rust, C, Solidity) takes time: it gets more, and the machine waits for it
+        slow = 180 if c.split()[0] in ("cargo", "forge", "make", "cmake", "./configure") else 90
+        limit = time.monotonic() + (slow if builds else min(8, float(cmdline["room.seconds"])) if server else float(cmdline["room.seconds"]))
+        if builds:
+            end = max(end, limit + 20)
         started = subprocess.Popen(c, shell=True, cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, preexec_fn=lambda: drop(theirs))
         if ours:
             clock = skip.Clock(socket.recv_fds(ours, 1, 1)[1][0])

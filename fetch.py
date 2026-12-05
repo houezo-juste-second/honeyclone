@@ -147,31 +147,80 @@ def from_git(url, tar_path, private=False):
         tree = git("rev-parse", "FETCH_HEAD^{tree}").decode().strip()
         commit = git("rev-parse", "FETCH_HEAD").decode().strip()
         # Not "git archive": a project can hide files from it.
-        items = [x for x in git("ls-tree", "-r", "-z", "--full-tree", tree).split(b"\0") if x]
-        if len(items) > MAX_FILES:
-            raise Refused("too many files")
-        want, total = [], 0
-        for x in items:
-            meta, name = x.split(b"\t", 1)
-            mode, kind, sha = meta.decode().split()
-            if kind == "blob":
-                want.append((mode, sha, name.decode("utf-8", "surrogateescape")))
-        out = io.BytesIO(git("cat-file", "--batch", input="".join(s + "\n" for _, s, _ in want).encode()))
         with tarfile.open(tar_path, "w") as tar:
-            for mode, sha, name in want:
-                size = int(out.readline().split()[2])
-                data = out.read(size)
-                out.read(1)
-                total += size
-                if total > MAX_REPO:
-                    raise Refused("the project is too big")
-                if mode == "120000":
-                    add(tar, name, b"", link=data.decode("utf-8", "surrogateescape"))
-                else:
-                    add(tar, name, data, 0o755 if mode == "100755" else 0o644)
-        return {"tree": tree, "commit": commit}
+            size = [0]
+            subs = write_tree(git, tree, tar, "", size)
+            notes = submodules(subs, tar, size, cmd, env, depth=1)
+        return {"tree": tree, "commit": commit, "sub_notes": notes}
     finally:
         shutil.rmtree(d, ignore_errors=True)
+
+
+def write_tree(git, tree, tar, prefix, size):
+    """Every file of one git tree into the tar, under prefix. Returns the
+    submodules found: [(path, commit, text of .gitmodules)]."""
+    items = [x for x in git("ls-tree", "-r", "-z", "--full-tree", tree).split(b"\0") if x]
+    if len(items) > MAX_FILES:
+        raise Refused("too many files")
+    want, subs = [], []
+    for x in items:
+        meta, name = x.split(b"\t", 1)
+        mode, kind, sha = meta.decode().split()
+        name = name.decode("utf-8", "surrogateescape")
+        if kind == "blob":
+            want.append((mode, sha, name))
+        elif kind == "commit" and re.fullmatch(r"[0-9a-f]{40}", sha):
+            subs.append((name, sha))
+    out = io.BytesIO(git("cat-file", "--batch", input="".join(s + "\n" for _, s, _ in want).encode()))
+    modules = ""
+    for mode, sha, name in want:
+        n = int(out.readline().split()[2])
+        data = out.read(n)
+        out.read(1)
+        size[0] += n
+        if size[0] > MAX_REPO:
+            raise Refused("the project is too big")
+        if name == ".gitmodules":
+            modules = data.decode("utf-8", "replace")
+        if mode == "120000":
+            add(tar, prefix + name, b"", link=data.decode("utf-8", "surrogateescape"))
+        else:
+            add(tar, prefix + name, data, 0o755 if mode == "100755" else 0o644)
+    return [(prefix + p, c, modules, prefix) for p, c in subs]
+
+
+def submodules(subs, tar, size, cmd, env, depth):
+    """Brings each submodule (lib/forge-std...) at the exact commit the
+    project pins, from a public https git host. Returns notes."""
+    notes = []
+    for path, commit, modules, prefix in subs[:20]:
+        rel = path[len(prefix):]
+        url = None
+        for block in re.split(r"\n(?=\[submodule)", modules):
+            if re.search(r"(?m)^\s*path\s*=\s*" + re.escape(rel) + r"\s*$", block):
+                m = re.search(r"(?m)^\s*url\s*=\s*(\S+)\s*$", block)
+                url = m[1] if m else None
+        try:
+            address, _ = where(url or "")
+        except Refused:
+            address = None
+        if not address or not address.startswith("https://"):
+            notes.append(f"submodule not brought: {rel}"[:80])
+            continue
+        d = tempfile.mkdtemp()
+        try:
+            def git(*a, **k):
+                return subprocess.run(cmd + ["-C", d] + list(a), check=True, capture_output=True, env=env, timeout=180, **k).stdout
+            git("init", "-q", "--bare")
+            git("fetch", "-q", "--depth", "1", "--no-tags", address, commit)
+            more = write_tree(git, git("rev-parse", "FETCH_HEAD^{tree}").decode().strip(), tar, path + "/", size)
+            if depth < 2:
+                notes += submodules(more, tar, size, cmd, env, depth + 1)
+        except subprocess.SubprocessError:
+            notes.append(f"submodule not brought: {rel}"[:80])
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+    return notes
 
 
 def from_folder(folder, tar_path):
@@ -232,7 +281,7 @@ def fits(p):
 
 def project_files(tar_path):
     """The few files that say which packages a project needs, and its folders."""
-    want = ("package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "pnpm-workspace.yaml", "go.mod", "go.sum")
+    want = ("package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "pnpm-workspace.yaml", "go.mod", "go.sum", "Cargo.toml", "Cargo.lock", "foundry.toml")
     files, dirs = {}, set()
     with tarfile.open(tar_path) as t:
         for i in t:
@@ -414,8 +463,12 @@ def bring(source, out, private=False, progress=None):
     info["files"] = top[:40]
     places, notes, missing = packages(tar, out)
     json.dump(places, open(out + "/places.json", "w"))
-    import pyfetch, gofetch
+    import pyfetch, gofetch, rustfetch, solfetch
     wheels, n2, m2 = pyfetch.packages(tar, out, get)
     files = project_files(tar)
-    gomods, n3, m3 = gofetch.bring(files.get, [k for k in files if k != "<dirs>"], out, MAX_ALL)
-    return {**info, "packages": len(places), "wheels": wheels, "gomods": gomods, "notes": notes + n2 + n3, "missing": missing + m2 + m3}
+    names = [k for k in files if k != "<dirs>"]
+    gomods, n3, m3 = gofetch.bring(files.get, names, out, MAX_ALL)
+    crates, n4, m4, _ = rustfetch.bring(files.get, names, out, MAX_ALL)
+    solcs, n5, m5 = solfetch.bring(tar, names, out)
+    return {**info, "packages": len(places), "wheels": wheels, "gomods": gomods, "crates": crates, "solcs": solcs,
+            "notes": notes + n2 + n3 + n4 + n5, "missing": missing + m2 + m3 + m4 + m5 + info.pop("sub_notes", [])}
