@@ -65,6 +65,8 @@ def unpack(to):
             os.setuid(1000)
             with tarfile.open("/run/repo/repo.tar") as t:
                 t.extractall(to, filter=npm_modes)
+            if os.path.exists("/run/repo/sample.zip"):
+                open_sample(to)
             for n, place in enumerate(json.load(open("/run/repo/places.json"))):
                 d = f"{to}/{place}"
                 try:
@@ -132,6 +134,47 @@ def place_solcs(home):
             os.makedirs(f"{home}/.svm/{v}", exist_ok=True)
             shutil.copy(f"/run/repo/s{n}.solc", f"{home}/.svm/{v}/solc-{v}")
             os.chmod(f"{home}/.svm/{v}/solc-{v}", 0o755)
+
+
+def open_sample(to):
+    """A research malware sample: its ZIP is opened here, inside the machine,
+    and only here. The package folder (package.json, setup.py...) becomes the
+    project, as if the person had installed it."""
+    import zipfile
+    tmp = os.path.dirname(to) + "/.sample"
+    with zipfile.ZipFile("/run/repo/sample.zip") as z:
+        z.extractall(tmp, pwd=b"infected")
+    marks = ("package.json", "setup.py", "pyproject.toml", "setup.cfg")
+    best = None
+    for d, dirs, files in os.walk(tmp):
+        dirs.sort()
+        if any(m in files for m in marks) and "node_modules" not in d:
+            if best is None or d.count("/") < best.count("/"):
+                best = d
+    if best is None:  # a wheel or a bare file: give the whole folder
+        best = tmp
+    for x in os.listdir(best):
+        shutil.move(os.path.join(best, x), os.path.join(to, x))
+    for w in [f for f in os.listdir(to) if f.endswith(".whl")]:
+        with zipfile.ZipFile(os.path.join(to, w)) as z:
+            z.extractall(to)
+
+
+def sample_commands(repo):
+    """What a person does after installing a package: use it."""
+    out = []
+    if os.path.isfile(repo + "/package.json"):
+        out.append((repo, "node -e \"require('./')\""))
+    tops = set()
+    for d, dirs, files in os.walk(repo):
+        if "top_level.txt" in files and d.endswith((".egg-info", ".dist-info")):
+            tops.update(x.strip() for x in open(os.path.join(d, "top_level.txt"), errors="replace").read().split())
+        if d == repo:
+            tops.update(x for x in dirs if os.path.isfile(os.path.join(repo, x, "__init__.py")))
+            tops.update(f[:-3] for f in files if f.endswith(".py") and f not in ("setup.py", "conftest.py"))
+    for t in sorted(x for x in tops if re.fullmatch(r"[A-Za-z_]\w{0,60}", x))[:6]:
+        out.append((repo, f"python3 -c 'import {t}'"))
+    return out
 
 
 def roots(kind):
@@ -258,6 +301,8 @@ def main():
     complete = unpack(root + "/repo")
     took = {"unpack": round(time.time() - t0, 1)}
     cmds, watch, net = room.commands(root + "/repo", roots("npmroots"), roots("pyroots")), room.Watch(root), room.Net()
+    if os.path.exists("/run/repo/sample.zip"):
+        cmds += sample_commands(root + "/repo")
     watch.start()
     node = room.pick_node(room.wanted_node(root + "/repo"), [int(m) for m in os.listdir("/usr/node")])
     env = {"HOME": root, "USER": "awa", "PYTHONPATH": root + "/repo:" + root + "/repo/src", "PATH": f"{root}/.local/bin:{root}/repo/node_modules/.bin:/usr/node/{node}/bin:/usr/go/bin:/usr/bin:/bin", "GNOROOT": "/usr/gno", "GOFLAGS": "-mod=mod", "GOPROXY": "off", "GOCACHE": "/tmp/gocache", "GOTOOLCHAIN": "local", "CGO_ENABLED": "0", "CI": "", "LANG": "C.UTF-8"}

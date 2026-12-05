@@ -1,6 +1,6 @@
 """Bait room in a throwaway virtual machine: no network card, no shared folder.
 Usage: python3 vm.py build | python3 vm.py scan <folder or GitHub link> | python3 vm.py <repo> [now|jump|skip|YYYY-MM-DD]"""
-import json, os, re, shutil, subprocess, sys, tempfile, time
+import tarfile, json, os, re, shutil, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 import fetch
 
@@ -176,6 +176,46 @@ def pack(folder):
 
 PASSES = ["now", "skip", "2026-12-25", "2027-06-01", "2028-01-05"]
 
+# If code ever got out of the machine, into QEMU, it would find no network
+# (own network space), could start no program (seccomp, spawn=deny), and
+# would not see the Windows drives, the WSL bridge to Windows, or the
+# person's keys, settings and samples: they are covered by empty folders.
+HIDE = (
+    'for d in /mnt /run/WSL "$HOME/.ssh" "$HOME/.config" "$HOME/.gnupg" "$HOME/.local" "$HOME/.nvm" "$HOME/bgkeys" '
+    '"$HOME/hc-samples" "$HOME/.baitroom-cache" "$HOME/br" "$HOME/brt" "$HOME/brn" "$HOME/tools" "$HOME/go"; do '
+    '[ -d "$d" ] && { mount -t tmpfs -o size=1m,mode=000 none "$d" || exit 97; }; done; '
+    'for f in "$HOME/.gitconfig" "$HOME/.git-credentials" "$HOME/.bash_history" "$HOME/.baitroom-history.json"; do '
+    '[ -f "$f" ] && { mount --bind /dev/null "$f" || exit 97; }; done; '
+    'unset WSL_INTEROP WSLENV; exec "$@"')
+
+
+def scan_sample(zip_path, passes=PASSES[:2], wall=200):
+    """A real malware sample from a research collection, still in its
+    encrypted ZIP: it is opened only inside the machine (guest.py), never on
+    this computer."""
+    t = time.time()
+    out, disk, runs = tempfile.mkdtemp(), None, {}
+    try:
+        with tarfile.open(out + "/repo.tar", "w"):
+            pass
+        for name in ("places.json", "links.json", "wheels.json"):  # no roots file: the project is the top folder
+            open(f"{out}/{name}", "w").write("[]")
+        shutil.copy(zip_path, out + "/sample.zip")
+        disk = pack(out)
+        for w in passes:
+            runs[w] = boot_disk(disk, w, wall)
+            if runs[w]["verdict"] == "CAUGHT":
+                break
+    finally:
+        shutil.rmtree(out)
+        if disk:
+            shutil.rmtree(os.path.dirname(disk))
+    v = [r["verdict"] for r in runs.values()]
+    opened = sorted({o for r in runs.values() for o in r["opened"]})
+    worst = "CAUGHT" if "CAUGHT" in v else "NOTHING SEEN" if set(v) == {"NOTHING SEEN"} else "NOT TESTED"
+    return {"verdict": worst, "facts": ",".join("read:" + o.lower().replace(" ", "-") for o in opened) or "none",
+            "passes": runs, "seconds": round(time.time() - t, 1)}
+
 
 def boot(folder, when="now", wall=150):
     """when: now; skip = long sleeps are cut short, even of many days;
@@ -197,7 +237,7 @@ def boot_disk(disk, when="now", wall=150):
         f.truncate(8 << 30)
     subprocess.run(["/usr/sbin/mkfs.ext4", "-q", "-F", "-m", "0", "-O", "^has_journal", "-E", "lazy_itable_init=1,root_owner=0:0", work], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     jump = when == "jump"
-    a = ["unshare", "-Urn", "qemu-system-x86_64", "-nodefaults", "-no-user-config", "-display", "none", "-no-reboot", "-m", "1536", "-cpu", "max", "-smp", "1" if when == "jump" else "2", "-net", "none",
+    a = ["unshare", "-Urnm", "sh", "-c", HIDE, "sh", "qemu-system-x86_64", "-nodefaults", "-no-user-config", "-display", "none", "-no-reboot", "-m", "1536", "-cpu", "max", "-smp", "1" if when == "jump" else "2", "-net", "none",
          "-sandbox", "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny",
          "-drive", f"file={DISK},format=raw,if=virtio,readonly=on", "-drive", f"file={disk},format=raw,if=virtio,readonly=on", "-drive", f"file={work},format=raw,if=virtio",
          "-kernel", KERNEL, "-serial", f"file:{tmp}/console", "-serial", "stdio",
