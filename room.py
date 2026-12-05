@@ -252,10 +252,53 @@ def commands(repo, npm_roots=None, py_roots=None):
                 out.append((f, path + f"python3 -c \"import runpy, sys; sys.path.insert(0, '.'); runpy.run_path('{c}')\""))
     # Last, the person hands in the work: commit and push. Hooks set up during
     # the install (core.hooksPath, husky...) run now.
-    return out[:398] + [(repo, GIT_HANDIN)]
+    return out[:397] + [(repo, GIT_HANDIN), (repo, OTHER_REPO)]
 
 
 G = "git -c user.name=awa -c user.email=awa@awa-laptop.local"
+# Then the person goes on with another project of their own. Code that took
+# over git for every repo (global hooks, a template for new repos) slips its
+# copy into this commit too: guest.py looks at what this commit holds.
+OTHER = "notes-app"
+OTHER_REPO = (f"mkdir -p ~/work/{OTHER} && cd ~/work/{OTHER} && git init -q && echo '# notes' > README.md && git add README.md && "
+              f"{G} commit -q -m first 2>&1 | head -2; true")
+
+# Places that make code come back later or spread: git for every repo, the
+# shell at each start, programs started with the session, SSH logins.
+PERSIST = (".gitconfig", ".config/git", ".git-templates", ".bashrc", ".profile", ".bash_profile", ".zshrc", ".zprofile",
+           ".config/autostart", ".config/systemd/user", ".ssh/authorized_keys", ".ssh/config", ".config/fish/config.fish")
+
+
+def snapshot(home):
+    """path -> bytes of every file in the places above."""
+    out = {}
+    for p in PERSIST:
+        f = os.path.join(home, p)
+        files = [f] if os.path.isfile(f) else [os.path.join(d, x) for d, _, xs in os.walk(f) for x in xs] if os.path.isdir(f) else []
+        for x in files[:200]:
+            try:
+                out[os.path.relpath(x, home)] = open(x, "rb").read(1 << 20)
+            except OSError:
+                pass
+    return out
+
+
+def changed(home, before):
+    """What code changed among those places: 'changed:.gitconfig'..."""
+    after = snapshot(home)
+    return sorted({"/".join(k.split("/")[:2]) if k.startswith((".config/", ".ssh/")) else k.split("/")[0]
+                   for k in set(before) | set(after) if before.get(k) != after.get(k)})
+
+
+def spread(home):
+    """Files that git put in the other project's commit without being asked."""
+    repo = os.path.join(home, "work", OTHER)
+    if not os.path.isdir(repo + "/.git"):
+        return []
+    env = {"PATH": "/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "HOME": "/nonexistent"}
+    r = subprocess.run(["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", f"safe.directory={repo}", "-C", repo,
+                        "ls-tree", "-r", "--name-only", "HEAD"], capture_output=True, env=env, timeout=20)
+    return [n for n in r.stdout.decode(errors="replace").splitlines() if n and n != "README.md"][:10]
 GIT_OPEN = (f"[ -e .git/HEAD ] || {{ git init -q && git add -A >/dev/null 2>&1 && {G} commit -q --no-verify -m start >/dev/null 2>&1; }}; "
             "git status --short | head -5; git log -1 --oneline; git remote -v | head -3; git fetch --all -q 2>&1 | head -2; true")
 GIT_HANDIN = (f"echo >> .awa-notes; git add -A >/dev/null 2>&1; {G} commit -q -m 'my solution' 2>&1 | head -3; "

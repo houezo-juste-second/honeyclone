@@ -179,8 +179,17 @@ def scan(source, on_pass=None, private=False):
     # What could not be tried is said plainly, next to the verdict
     info["partial"] = sorted({x for r in runs.values() for x in r.get("partial", [])} | set(info["missing"]))[:12]
     opened = sorted({o for r in runs.values() for o in r["opened"]})
-    facts = ",".join("read:" + o.lower().replace(" ", "-") for o in opened) or ("sent:bait" if worst == "CAUGHT" else "none")
+    facts = describe(runs, opened) or ("sent:bait" if worst == "CAUGHT" else "none")
     return {"verdict": worst, "facts": facts, "why": "; ".join(info["notes"]), **info, "passes": runs, "seconds": round(time.time() - t, 1)}
+
+
+def describe(runs, opened):
+    """The facts, in the answer format of the Gno realm (a-z 0-9 . / : , - _)."""
+    out = ["read:" + o for o in opened]
+    out += ["changed:" + c for c in sorted({c for r in runs.values() for c in r.get("persisted", [])})]
+    if any(r.get("spread") for r in runs.values()):
+        out.append("spread:other-repos")
+    return ",".join(re.sub(r"[^a-z0-9./:,_-]", "-", x.lower()) for x in out)[:200]
 
 
 def pack(folder):
@@ -229,7 +238,7 @@ def scan_sample(zip_path, passes=PASSES[:2], wall=200):
     v = [r["verdict"] for r in runs.values()]
     opened = sorted({o for r in runs.values() for o in r["opened"]})
     worst = "CAUGHT" if "CAUGHT" in v else "NOTHING SEEN" if set(v) == {"NOTHING SEEN"} else "NOT TESTED"
-    return {"verdict": worst, "facts": ",".join("read:" + o.lower().replace(" ", "-") for o in opened) or "none",
+    return {"verdict": worst, "facts": describe(runs, opened) or ("sent:bait" if worst == "CAUGHT" else "none"),
             "passes": runs, "notes": notes, "seconds": round(time.time() - t, 1)}
 
 
