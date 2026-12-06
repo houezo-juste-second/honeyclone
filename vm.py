@@ -25,7 +25,7 @@ def build():
     for l in ("bin", "lib", "lib64", "sbin"):
         os.symlink("usr/bin" if l == "sbin" else f"usr/{l}", f"{st}/{l}")
     os.symlink("bin", f"{st}/usr/sbin")
-    tools = "python3.12 dash bash cat cp ls mkdir rm chmod chown sleep echo env head tail grep sed find tar id uname hostname whoami date ip base64 ldd git curl wget openssl mv ln touch tr cut sort uniq mawk xargs basename dirname readlink stat sha256sum md5sum mktemp ps pkill kill nohup xz gzip file wc du df".split()
+    tools = "python3.12 dash bash cat cp ls mkdir rm chmod chown sleep echo env head tail grep sed find tar id uname hostname whoami date ip base64 ldd git curl wget openssl mv ln touch tr cut sort uniq mawk xargs basename dirname readlink stat sha256sum md5sum mktemp ps pkill kill nohup xz gzip file wc du df seq dd tee yes timeout printf nproc free uptime".split()
     libs = set()
     for t in tools:
         p = os.path.realpath(shutil.which(t))
