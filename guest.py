@@ -213,6 +213,16 @@ def sample_commands(repo):
     out = []
     if os.path.isfile(repo + "/package.json"):
         out.append((repo, "node -e \"require('./')\""))
+        out.append((repo, "node /usr/lib/use.cjs"))  # calls what it exports
+        # its commands, as "npx <name>" would run them
+        try:
+            b = json.load(open(repo + "/package.json")).get("bin")
+        except (OSError, ValueError):
+            b = None
+        bins = [b] if isinstance(b, str) else list(b.values()) if isinstance(b, dict) else []
+        for x in [x for x in bins if isinstance(x, str) and re.fullmatch(r"[\w./-]{1,120}", x) and ".." not in x][:3]:
+            out.append((repo, f"node {x} < /dev/null"))
+            out.append((repo, f"node {x} --help < /dev/null"))
     tops = set()
     for d, dirs, files in os.walk(repo):
         if "top_level.txt" in files and d.endswith((".egg-info", ".dist-info")):

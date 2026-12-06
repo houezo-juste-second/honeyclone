@@ -56,6 +56,7 @@ def build():
         os.chmod(f"{st}/usr/bin/{name}", 0o755)
     libs.update(re.findall(r"(/\S+\.so\S*)", subprocess.run(["ldd", node], capture_output=True, text=True).stdout))
     shutil.copy(f"{HERE}/clock.cjs", f"{st}/usr/lib/clock.cjs")
+    shutil.copy(f"{HERE}/use.cjs", f"{st}/usr/lib/use.cjs")  # calls what a package exports
     # The Windows and Mac passes: what scripts are told about the system, and the
     # system commands they call (osfake/)
     import room

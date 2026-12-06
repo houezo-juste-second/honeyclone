@@ -213,7 +213,7 @@ def uploads(sent):
 # its own service (an SDK's tests call its API), so an upload is only told,
 # not judged. Everywhere else (install scripts, loading the package, git
 # hooks, what runs in the background at the end) an upload is a theft.
-TEST_CMD = re.compile(r"(npm (run|test)|yarn|pnpm|bun (run|test)|deno (task|test)|(python3 -m )?pytest|python3 -m unittest|go (test|build|vet)|gno test|cargo|forge|make|cmake|\./configure)\b")
+TEST_CMD = re.compile(r"(node /usr/lib/use\.cjs|npm (run|test)|yarn|pnpm|bun (run|test)|deno (task|test)|(python3 -m )?pytest|python3 -m unittest|go (test|build|vet)|gno test|cargo|forge|make|cmake|\./configure)\b")
 
 
 def is_test(cmd):
