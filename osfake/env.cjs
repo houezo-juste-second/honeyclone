@@ -5,7 +5,16 @@
 "use strict";
 let want = "";
 try { want = require("fs").readFileSync("/run/id/os", "utf8").trim(); } catch (e) {}
-if (want === "win32" || want === "darwin") {
+// npm, npx, corepack (the machine's own, next to node) stay on Linux: they
+// would run the project's scripts through cmd.exe. The scripts they start
+// are new Node programs, and those see Windows or macOS.
+let tool = false;
+try {
+  const path = require("path"), fs = require("fs");
+  const own = path.resolve(path.dirname(process.execPath), "..", "lib", "node_modules") + path.sep;
+  tool = !!process.argv[1] && fs.realpathSync(process.argv[1]).startsWith(own);
+} catch (e) {}
+if ((want === "win32" || want === "darwin") && !tool) {
   const os = require("os");
   const facts = {
     win32: { type: "Windows_NT", release: "10.0.22631", version: "Windows 11 Pro", machine: "x86_64" },

@@ -4,6 +4,26 @@
 # answer. The password a fake macOS dialog "receives" and the keychain
 # entries are bait: sending them anywhere is a theft.
 n=$(basename "$0")
+# "cmd /d /s /c <command>": how Node and Python on Windows run any shell
+# command. The command itself is what matters: it runs for real, and if it
+# calls a fake Windows command, that one notes it.
+case "$n" in
+  cmd|cmd.exe)
+    inner=""; while [ $# -gt 0 ]; do
+      case "$1" in
+        /[dDsSqQ]) shift ;;
+        /[cCkK]) shift; inner="$*"; break ;;
+        *) break ;;
+      esac
+    done
+    if [ -n "$inner" ]; then
+      case "$inner" in \"*\") inner=${inner#\"}; inner=${inner%\"} ;; esac
+      case "$inner" in
+        ver|echo\ %*) ;;  # answered below, as Windows would
+        *) exec /bin/sh -c "$inner" ;;
+      esac
+    fi ;;
+esac
 { printf '%s' "$n"; for a in "$@"; do printf ' %s' "$a"; done; } > "/run/calls/$$-$(date +%s%N)" 2>/dev/null
 case "$n" in
   osascript) echo "BAITosapw3Lq8Zr5" ;;
