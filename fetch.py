@@ -4,7 +4,7 @@ Nothing is run, unpacked or checked out on this machine: the code stays in
 packed files with neutral names, and only the virtual machine opens them.
 """
 import lockfiles
-import base64, hashlib, io, json, os, re, shutil, subprocess, tarfile, tempfile, urllib.error, urllib.parse, urllib.request
+import base64, glob, hashlib, io, json, os, re, shutil, subprocess, tarfile, tempfile, time, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 REGISTRY = "https://registry.npmjs.org/"
@@ -274,7 +274,15 @@ def lock_from(pkg, more=()):
     try:
         json.dump({"name": "x", "version": "1.0.0", "dependencies": deps}, open(d + "/package.json", "w"))
         node = os.path.expanduser("~/.nvm/versions/node/v20.20.2/bin")
-        r = subprocess.run([node + "/npm", "install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund", "--legacy-peer-deps", "--registry=" + REGISTRY, "--userconfig=/dev/null", "--cache=" + d + "/c"],
+        # A lasting npm cache: package descriptions are fetched once, not for
+        # every scan (45 s -> a few seconds). Only descriptions land there.
+        # One cache per day, so new versions are seen by tomorrow at the latest.
+        day = time.strftime("%Y-%m-%d")
+        for old in glob.glob(CACHE + "/npm-meta-*"):
+            if not old.endswith(day):
+                shutil.rmtree(old, ignore_errors=True)
+        r = subprocess.run([node + "/npm", "install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund", "--legacy-peer-deps", "--registry=" + REGISTRY, "--userconfig=/dev/null",
+                            "--cache=" + CACHE + "/npm-meta-" + day, "--prefer-offline"],
                            cwd=d, env={"PATH": node + ":/usr/bin:/bin", "HOME": d}, capture_output=True, timeout=180)
         if r.returncode:
             raise Refused("npm cannot list the packages")
