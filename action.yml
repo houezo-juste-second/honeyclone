@@ -26,6 +26,10 @@ runs:
       with: { node-version: 22 }
     - run: echo "HC_NODE22=$(command -v node)" >> "$GITHUB_ENV"
       shell: bash
+    - uses: actions/setup-go@v5
+      with: { go-version: stable, cache: false }
+    - run: echo "HC_GOROOT=$(go env GOROOT)" >> "$GITHUB_ENV"
+      shell: bash
     - name: Build the sealed machine
       shell: bash
       working-directory: ${{ github.action_path }}

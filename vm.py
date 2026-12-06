@@ -19,6 +19,7 @@ NODES = {20: os.environ.get("HC_NODE20") or "~/.nvm/versions/node/v20.20.2/bin/n
 def build():
     d = os.path.dirname(DISK)
     os.makedirs(d, exist_ok=True)
+    os.makedirs(os.path.dirname(KERNEL), exist_ok=True)
     shutil.copy(WSL_KERNEL, KERNEL)
     os.chmod(KERNEL, 0o644)
     st = tempfile.mkdtemp()
@@ -86,10 +87,13 @@ def build():
         if os.path.exists(l):
             shutil.copy(os.path.realpath(l), to)
     home = os.path.expanduser("~")
-    shutil.copy(home + "/go/bin/gno", f"{st}/usr/bin/gno")
-    shutil.copytree(home + "/tools/gno/gnovm/stdlibs", f"{st}/usr/gno/gnovm/stdlibs")
-    shutil.copytree(home + "/tools/gno/gnovm/tests/stdlibs", f"{st}/usr/gno/gnovm/tests/stdlibs")
-    shutil.copytree(home + "/tools/gno/examples", f"{st}/usr/gno/examples")
+    # Gno and Go are optional: without them a Gno or Go project is reported
+    # "tool not in the machine" (GitHub runners build the machine without Gno)
+    if os.path.exists(home + "/go/bin/gno") and os.path.isdir(home + "/tools/gno"):
+        shutil.copy(home + "/go/bin/gno", f"{st}/usr/bin/gno")
+        shutil.copytree(home + "/tools/gno/gnovm/stdlibs", f"{st}/usr/gno/gnovm/stdlibs")
+        shutil.copytree(home + "/tools/gno/gnovm/tests/stdlibs", f"{st}/usr/gno/gnovm/tests/stdlibs")
+        shutil.copytree(home + "/tools/gno/examples", f"{st}/usr/gno/examples")
     # The machine's own certificate authority: the fake internet answers HTTPS
     # with certificates it signs, so what code sends there can be read.
     os.makedirs(f"{st}/etc/hc", exist_ok=True)
@@ -122,15 +126,16 @@ def build():
     for src, to in ((home + "/tools/rust", f"{st}/usr/rust"), (home + "/tools/foundry", f"{st}/usr/foundry")):
         if os.path.isdir(src):
             shutil.copytree(src, to, symlinks=True, ignore=shutil.ignore_patterns("doc", "man"))
+    goroot = os.environ.get("HC_GOROOT") or f"{home}/tools/go"
     for x in ("bin", "pkg", "src", "lib", "go.env", "VERSION"):
-        y = f"{home}/tools/go/{x}"
+        y = f"{goroot}/{x}"
         if os.path.isdir(y):
             shutil.copytree(y, f"{st}/usr/go/{x}", symlinks=True, ignore=shutil.ignore_patterns("testdata", "*_test.go"))
         elif os.path.exists(y):
             shutil.copy(y, f"{st}/usr/go/{x}")
     # Go parts built in advance, so that a project starts in time
-    go = {"PATH": f"{home}/tools/go/bin:/usr/bin:/bin", "HOME": home, "GOCACHE": f"{st}/usr/gocache", "CGO_ENABLED": "0", "GOTOOLCHAIN": "local", "GOFLAGS": "-mod=mod"}
-    for a in (["build"], ["vet"]):
+    go = {"PATH": f"{goroot}/bin:/usr/bin:/bin", "HOME": home, "GOCACHE": f"{st}/usr/gocache", "CGO_ENABLED": "0", "GOTOOLCHAIN": "local", "GOFLAGS": "-mod=mod"}
+    for a in (["build"], ["vet"]) if os.path.isdir(f"{goroot}/bin") else ():
         subprocess.run(["go"] + a + ["net/http", "testing", "os/exec", "encoding/json", "crypto/tls", "flag", "log", "testing/internal/testdeps"], env=go, cwd=st, check=True)
     for f in ("guest.py", "room.py", "skip.py"):
         shutil.copy(f"{HERE}/{f}", st)
