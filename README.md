@@ -1,5 +1,7 @@
 # Honeyclone
 
+[![Traps](https://github.com/houezo-juste-second/honeyclone/actions/workflows/ci.yml/badge.svg)](https://github.com/houezo-juste-second/honeyclone/actions/workflows/ci.yml)
+
 **Test an unknown repo in a throwaway machine full of fake secrets. If it reaches for them, three witnesses agree and the alert lives on Gno, where nobody can erase it.**
 
 Fake job interviews, "fix this bug for a bounty" repos and hackathon starter kits now carry code that steals SSH keys and wallet seeds the moment you run `npm install`. Antivirus tools do not see it: the code is plain JavaScript, Python or a build script. Honeyclone answers one question before you open a repo on a computer that matters: *what does this exact version do when an ordinary developer installs, starts and tests it?*
