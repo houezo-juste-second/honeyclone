@@ -113,7 +113,7 @@ def build():
     # Go parts built in advance, so that a project starts in time
     go = {"PATH": f"{home}/tools/go/bin:/usr/bin:/bin", "HOME": home, "GOCACHE": f"{st}/usr/gocache", "CGO_ENABLED": "0", "GOTOOLCHAIN": "local", "GOFLAGS": "-mod=mod"}
     for a in (["build"], ["vet"]):
-        subprocess.run(["go"] + a + ["net/http", "testing", "os/exec", "encoding/json", "crypto/tls", "flag", "log", "testing/internal/testdeps"], env=go, check=True)
+        subprocess.run(["go"] + a + ["net/http", "testing", "os/exec", "encoding/json", "crypto/tls", "flag", "log", "testing/internal/testdeps"], env=go, cwd=st, check=True)
     for f in ("guest.py", "room.py", "skip.py"):
         shutil.copy(f"{HERE}/{f}", st)
     os.chmod(f"{st}/guest.py", 0o755)
