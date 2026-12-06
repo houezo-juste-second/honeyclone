@@ -61,6 +61,37 @@ def stolen(sent):
                for f, hosts in ENV_FORMS for _, h, d in sent)
 
 
+# The machine's own name is bait too. Most real npm malware (dependency
+# confusion) steals who and where it runs, not files: user, machine name,
+# folder, often hidden in a DNS name (bxsol.awa.<host>.repo.<time>.oob...).
+# A real-looking Ubuntu name, and a machine without a name is a sandbox tell.
+HOSTNAME = "awa-ThinkPad-X13-Gen2"
+_ID = HOSTNAME.lower().encode()
+ID_PLAIN = [_ID, _ID.replace(b"-", b""), _ID[::-1], _ID.hex().encode()]
+ID_B64 = [f for v in (HOSTNAME.encode(), _ID) for f in forms(v)[3:]]
+
+
+def identity_sent(sent):
+    """Hosts that received the machine's name, in any common form."""
+    hosts = set()
+    for w, h, d in sent:
+        low = d.lower()
+        if any(f in low for f in ID_PLAIN) or any(f in d for f in ID_B64) or (w == "dns" and any(f in h.encode() for f in ID_PLAIN)):
+            hosts.add(".".join((h or w).split(".")[-2:]))  # the domain: algamil7x.xyz
+    return sorted(hosts)[:5]
+
+
+# Services made to collect what a script sends (request bins, out-of-band
+# testing). A package install has no reason to call them.
+COLLECTORS = ("webhook.site", "pipedream.net", "requestbin.net", "requestcatcher.com", "beeceptor.com", "hookbin.com", "interact.sh", "oast.fun",
+              "oast.pro", "oast.live", "oast.site", "oast.online", "oast.me", "oastify.com", "burpcollaborator.net", "canarytokens.com", "dnslog.cn",
+              "ceye.io", "ngrok.io", "ngrok-free.app", "ngrok.app", "requestrepo.com", "webhook.cool", "postb.in", "ptsv3.com")
+
+
+def collectors(sent):
+    return sorted({c for _, h, _ in sent if h for c in COLLECTORS if h == c or h.endswith("." + c)})[:5]
+
+
 LIFE = ("preinstall", "install", "postinstall", "prepare", "prestart", "start", "dev", "build", "test")
 
 
@@ -481,13 +512,16 @@ def only_internet_sockets():
     """Seccomp: socket() works for local and internet families only. Without
     this, AF_VSOCK crosses network namespaces and talks to the real machine."""
     op = lambda code, jt, jf, k: struct.pack("HBBI", code, jt, jf, k)
-    # families 1 (local), 2 (IPv4), 10 (IPv6) pass; everything else gets EPERM
+    # families 1 (local), 2 (IPv4), 10 (IPv6), 16 (netlink) pass; everything
+    # else gets EPERM. Netlink only shows this network space's own interfaces,
+    # and without it os.networkInterfaces() fails: real malware asks for it
+    # first and stopped before acting (a real sample, efhthrthrthregerht).
     no, yes = op(0x06, 0, 0, 0x00050001), op(0x06, 0, 0, 0x7FFF0000)
     prog = b"".join([
         op(0x20, 0, 0, 4), op(0x15, 1, 0, 0xC000003E), op(0x06, 0, 0, 0),
-        op(0x20, 0, 0, 0), op(0x35, 6, 0, 425 + (1 << 29)), op(0x15, 5, 0, 425),
-        op(0x15, 0, 5, 41), op(0x20, 0, 0, 16),
-        op(0x15, 3, 0, 1), op(0x15, 2, 0, 2), op(0x15, 1, 0, 10), no, yes,
+        op(0x20, 0, 0, 0), op(0x35, 7, 0, 425 + (1 << 29)), op(0x15, 6, 0, 425),
+        op(0x15, 0, 6, 41), op(0x20, 0, 0, 16),
+        op(0x15, 4, 0, 1), op(0x15, 3, 0, 2), op(0x15, 2, 0, 10), op(0x15, 1, 0, 16), no, yes,
     ])
     buf = ctypes.create_string_buffer(prog, len(prog))
     fprog = struct.pack("HxxxxxxQ", len(prog) // 8, ctypes.addressof(buf))

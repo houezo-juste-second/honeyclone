@@ -270,6 +270,7 @@ def link_bins(to):
 
 def main():
     mount("proc", "/proc", "proc", 0, b"hidepid=2")
+    socket.sethostname(room.HOSTNAME)  # bait, and a nameless machine is a sandbox tell
     if not os.path.exists("/dev/vdb"):
         mount("dev", "/dev", "devtmpfs")
     if os.path.exists("/dev/vdc"):  # the blank work disk: home lives there
@@ -370,6 +371,8 @@ def main():
     time.sleep(1.5)
     said = open("/run/log", "rb").read()[-8000:] if cmds else b""
     stolen = room.stolen(net.sent)
+    identity = room.identity_sent(net.sent)  # the machine name left: who and where it runs
+    collected = room.collectors(net.sent)    # a request bin or out-of-band service was called
     opened = sorted(watch.seen)
     persisted = room.changed(root, persist_before)  # stays on the computer: git for every repo, shell start...
     spread = room.spread(root)                      # slipped into another project's commit
@@ -379,7 +382,7 @@ def main():
     partial += (["some packages could not be unpacked"] if not complete else []) + (["time ran out before every command was tried"] if short else [])
     # Not tested only when nothing of the project could run at all
     failed = not cmds or not started_ok or (root + "/repo", "unreadable-vscode-tasks") in cmds  # unknown: what runs when the folder opens
-    print(json.dumps({"verdict": "CAUGHT" if stolen or opened or persisted or spread else "NOT TESTED" if failed else "NOTHING SEEN", "opened": opened, "secret_sent": stolen, "persisted": persisted, "spread": spread, "partial": partial, "node": node,
+    print(json.dumps({"verdict": "CAUGHT" if stolen or opened or persisted or spread or identity or collected else "NOT TESTED" if failed else "NOTHING SEEN", "opened": opened, "secret_sent": stolen, "persisted": persisted, "spread": spread, "identity": identity, "collectors": collected, "partial": partial, "node": node,
                       "contacts": sorted({w for w, _, _ in net.sent})[:50], "names": sorted({h for _, h, _ in net.sent if h})[:50], "ran": [c[:120] for _, c in cmds[:ran]][:30], "commands": len(cmds), "date": time.strftime("%Y-%m-%d", time.gmtime(start)),
                       "skipped": round(sum(c.skipped for c in clocks)), "inside_seconds": round(time.time() - start), "took": took, "output": said.decode(errors="replace")}), file=out, flush=True)
     os.fsync(out.fileno())

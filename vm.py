@@ -122,7 +122,8 @@ def build():
     os.chmod(f"{st}/guest.py", 0o755)
     open(f"{st}/etc/resolv.conf", "w").write("nameserver 10.66.0.1\n")
     open(f"{st}/etc/passwd", "w").write("root:x:0:0::/:/bin/sh\nawa:x:1000:1000::/home/awa:/bin/sh\n")
-    open(f"{st}/etc/hosts", "w").write("127.0.0.1 localhost awa-laptop\n")
+    open(f"{st}/etc/hostname", "w").write("awa-ThinkPad-X13-Gen2\n")
+    open(f"{st}/etc/hosts", "w").write("127.0.0.1 localhost\n127.0.1.1 awa-ThinkPad-X13-Gen2\n")
     open(f"{st}/etc/nsswitch.conf", "w").write("hosts: files dns\n")
     subprocess.run(["mksquashfs", st, DISK, "-noappend", "-all-root", "-quiet", "-comp", "gzip"], check=True, stdout=subprocess.DEVNULL)
     shutil.rmtree(st)
@@ -213,6 +214,8 @@ def describe(runs, opened):
     out += ["changed:" + c for c in sorted({c for r in runs.values() for c in r.get("persisted", [])})]
     if any(r.get("spread") for r in runs.values()):
         out.append("spread:other-repos")
+    out += ["leaked:machine-name:" + h for h in sorted({h for r in runs.values() for h in r.get("identity", [])})]
+    out += ["sent-to:" + c for c in sorted({c for r in runs.values() for c in r.get("collectors", [])})]
     return ",".join(re.sub(r"[^a-z0-9./:,_-]", "-", x.lower()) for x in out)[:200]
 
 
