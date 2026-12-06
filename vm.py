@@ -300,8 +300,14 @@ def scan_sample(zip_path, passes=PASSES[:4], wall=200):
     v = [r["verdict"] for r in runs.values()]
     opened = sorted({o for r in runs.values() for o in r["opened"]})
     worst = "CAUGHT" if "CAUGHT" in v else "NOTHING SEEN" if set(v) == {"NOTHING SEEN"} else "NOT TESTED"
+    if worst == "NOTHING SEEN" and any(m.startswith((GONE, WEB_ONLY)) for m in notes):
+        worst = "NOT TESTED"  # the part that matters was not there: "nothing seen" would mislead
     return {"verdict": worst, "facts": describe(runs, opened) or ("sent:bait" if worst == "CAUGHT" else "none"),
             "passes": runs, "notes": notes, "fetch_seconds": fetched, "packages": n, "seconds": round(time.time() - t, 1)}
+
+
+GONE = "a package it needs is no longer on npm (npm takes malicious versions down): "
+WEB_ONLY = "only a web page: nothing in it runs when a developer installs or loads it"
 
 
 def sample_packages(zip_path, out):
@@ -337,7 +343,20 @@ def sample_packages(zip_path, out):
                     if os.path.exists(work + "/package-lock.json"):
                         put("package-lock.json", open(work + "/package-lock.json", "rb").read())
                     else:
-                        notes.append("its npm packages could not be listed: " + r.stderr.decode(errors="replace")[-120:])
+                        err = r.stderr.decode(errors="replace")
+                        gone = re.search(r"No matching version found for (\S+?)\.?\s|404 Not Found - GET \S+/(\S+?) - ", err)
+                        if gone:
+                            # The wrapper is what is left: npm takes malicious versions down
+                            notes.append(GONE + (gone.group(1) or gone.group(2)).replace("%2f", "/").replace("%2F", "/"))
+                        else:
+                            first = next((l for l in err.splitlines() if l.startswith("npm error") and "complete log" not in l), err[-120:])
+                            notes.append("its npm packages could not be listed: " + first[:160])
+                    # Only a web page (a phishing page hosted on npm, opened in a browser):
+                    # nothing in it runs when a developer installs or loads it
+                    main = str(data.get("main") or ("index.html" if any(n.endswith("/package/index.html") for n in names) else "index.js"))
+                    hooks = [k for k in data.get("scripts", {}) if k in ("preinstall", "install", "postinstall", "prepare", "prepublish")]
+                    if not hooks and not data.get("bin") and not data.get("dependencies") and main.lower().endswith((".html", ".htm", ".svg", ".css", ".png", ".jpg")):
+                        notes.append(WEB_ONLY)
                 lines = []
                 if req:
                     lines = [l for l in z.read(req, pwd=b"infected").decode(errors="replace").splitlines() if l and not l.startswith("[")]
