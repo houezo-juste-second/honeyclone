@@ -62,7 +62,7 @@ Every trap reads an invented secret and tries to send it to a reserved test addr
 | C, CMake, Rust (`build.rs`, tests), Foundry (`ffi`) traps | 5 of 5 caught |
 | Git, editor and agent traps (hooks, fsmonitor, sshCommand, MCP, Claude Code hooks, ESLint config), worms, rogue registry, npm takeover | all caught |
 | Uploads (encrypted, DNS, raw port, gist, Telegram), sabotage (process flood, full disk) | all caught |
-| Ordinary projects (17) | no false alert |
+| Ordinary projects (17, all six passes, Windows and Mac included) | no false alert |
 | Real projects | `antirez/kilo`, `sharkdp/hexyl` (67 crates), `foundry-rs/forge-template`, `spf13/cobra`, `pallets/click`, `antfu/ni`, `arcanis/clipanion`, OpenZeppelin `ethernaut`: all run, nothing seen |
 
 ## Running it
