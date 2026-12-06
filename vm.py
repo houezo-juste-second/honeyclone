@@ -302,7 +302,7 @@ def scan_sample(zip_path, passes=PASSES[:4], wall=200):
     v = [r["verdict"] for r in runs.values()]
     opened = sorted({o for r in runs.values() for o in r["opened"]})
     worst = "CAUGHT" if "CAUGHT" in v else "NOTHING SEEN" if set(v) == {"NOTHING SEEN"} else "NOT TESTED"
-    if worst == "NOTHING SEEN" and any(m.startswith((GONE, WEB_ONLY)) for m in notes):
+    if worst == "NOTHING SEEN" and any(m.startswith((GONE, WEB_ONLY, TOO_BIG)) for m in notes):
         worst = "NOT TESTED"  # the part that matters was not there: "nothing seen" would mislead
     return {"verdict": worst, "facts": describe(runs, opened) or ("sent:bait" if worst == "CAUGHT" else "none"),
             "passes": runs, "notes": notes, "fetch_seconds": fetched, "packages": n, "seconds": round(time.time() - t, 1)}
@@ -310,6 +310,8 @@ def scan_sample(zip_path, passes=PASSES[:4], wall=200):
 
 GONE = "a package it needs is no longer on npm (npm takes malicious versions down): "
 WEB_ONLY = "only a web page: nothing in it runs when a developer installs or loads it"
+TOO_BIG = "its packages are too big to bring in time (over 6 minutes): the part that matters may be missing"
+FETCH_WALL = 360
 
 
 def sample_packages(zip_path, out):
@@ -317,10 +319,18 @@ def sample_packages(zip_path, out):
     them. Only its list of packages is read here (package.json, or the
     requirements written in a Python package): nothing of it runs on this
     computer. npm only resolves versions (--package-lock-only --ignore-scripts)."""
-    import zipfile
+    import zipfile, signal
     work = tempfile.mkdtemp()
     tar = out + "/repo.tar"
     notes = []
+    late = None
+    try:  # a sample whose packages take too long (huge machine-learning ones) must not stop the others
+        def too_long(*a):
+            raise TimeoutError("late")
+        late = signal.signal(signal.SIGALRM, too_long)
+        signal.alarm(FETCH_WALL)
+    except ValueError:  # not the main thread: no limit
+        late = None
     try:
         with zipfile.ZipFile(zip_path) as z:
             names = sorted((n for n in z.namelist() if not n.endswith("/") and "/node_modules/" not in n), key=lambda n: n.count("/"))
@@ -375,9 +385,14 @@ def sample_packages(zip_path, out):
             if os.path.exists(f"{out}/{name}"):
                 os.remove(f"{out}/{name}")
         return notes + n1 + n2 + m1 + m2
+    except TimeoutError:
+        return notes + [TOO_BIG]
     except (zipfile.BadZipFile, ValueError, KeyError, OSError, subprocess.SubprocessError, fetch.Refused) as e:
         return notes + [f"packages not brought: {type(e).__name__}"]
     finally:
+        if late is not None:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, late)
         shutil.rmtree(work, ignore_errors=True)
 
 
