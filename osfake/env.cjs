@@ -11,8 +11,10 @@ try { want = require("fs").readFileSync("/run/id/os", "utf8").trim(); } catch (e
 let tool = false;
 try {
   const path = require("path"), fs = require("fs");
-  const own = path.resolve(path.dirname(process.execPath), "..", "lib", "node_modules") + path.sep;
-  tool = !!process.argv[1] && fs.realpathSync(process.argv[1]).startsWith(own);
+  // next to node on a normal install; /usr/lib/node_modules in the machine (read-only)
+  const own = [path.resolve(path.dirname(process.execPath), "..", "lib", "node_modules") + path.sep, "/usr/lib/node_modules/"];
+  const main = process.argv[1] ? fs.realpathSync(process.argv[1]) : "";
+  tool = own.some((d) => main.startsWith(d));
 } catch (e) {}
 if ((want === "win32" || want === "darwin") && !tool) {
   const os = require("os");
