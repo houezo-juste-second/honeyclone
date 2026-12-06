@@ -6,10 +6,24 @@ Fake job interviews, "fix this bug for a bounty" repos and hackathon starter kit
 
 ## How it works
 
-1. **A sealed machine.** The app downloads the repo (and its packages, checked against their lock files), then boots a small QEMU machine with **no network card**. Its home folder is full of bait: an SSH key, a wallet seed, AWS credentials, a browser login store. All invented, each with a unique marker.
-2. **An ordinary developer.** Inside, Honeyclone does what a person would: install scripts, `npm test`, `npm run dev`, VS Code "run on folder open" tasks, `pytest`, `go test`, `make`, `cargo test`, `forge test`... It runs the project **five times at different dates** (today, long sleeps cut short, Christmas 2026, mid-2027, 2028), because some traps wait.
-3. **A verdict.** `CAUGHT` (with what was touched: `read:.ssh/id_ed25519`), `NOTHING SEEN`, or `NOT TESTED`. There is never a "safe": code can wait for a better moment. Anything that could not run is listed, so a quiet result is never silent about its gaps.
+1. **A sealed machine.** The app downloads the repo (and its packages, checked against their lock files), then boots a small QEMU machine with **no network card**. Inside lives a made-up person, **drawn again for every test** (a name, a laptop name, invented SSH keys, wallet seeds, cloud and package tokens, browser logins), so malware cannot learn "the Honeyclone machine" and stay quiet there. A fake internet answers every address, each with its own IP, and keeps everything.
+2. **An ordinary developer.** Inside, Honeyclone does what a person would: install scripts, loading the package, `npm test`, `npm run dev`, VS Code "run on folder open" tasks, `pytest`, `go test`, `make`, `cargo test`, `forge test`, git commits... It runs the project in **six passes**: today; long sleeps cut short; **as if on Windows**; **as if on a Mac**; and two dates ahead drawn at random (weeks, then months to three years), because some traps wait and some only attack one system.
+3. **A verdict.** `CAUGHT` with the facts (`sent-data-to:webhook.site`, `read:.ssh/id_ed25519`, `spread:other-repos`...), `NOTHING SEEN`, or `NOT TESTED` with the reason. There is never a "safe": code can wait for a better moment. Anything that could not run is listed, so a quiet result is never silent about its gaps.
 4. **Witnesses on Gno.** One test is not proof. Witnesses of a *circle* test the same version (the git tree fingerprint) on their own computers and lock a **sealed** answer (sha256 of the answer plus a secret salt) with a bond. After the opening phase, if three answers match, the realm writes a public alert. A wrong alert can be challenged before the circle's three arbiters.
+
+## What the machine catches
+
+| Fact | What happened |
+|---|---|
+| `sent-data-to:` | Installing or loading the package sent data out to a host that is not a package registry. Judged on the **action**, not on a list: encrypted data, a brand-new collection service, data hidden in a DNS name or raw bytes on any port are all caught. During tests and builds an upload is only told (`tests-sent-to:`), since an SDK's tests may call their own API. |
+| `read:` | A fake secret was opened (Linux, Windows and Mac locations). |
+| `leaked:machine-name:` | The computer's name left, in any common encoding. Most real npm malware first steals who and where it runs. |
+| `changed:` | It stays behind: git hooks or templates for every repo, shell start files, a swapped npm, autostart, SSH keys. |
+| `spread:other-repos` | A later commit in another project carried an extra file (the worm pattern). |
+| `registry:` | The project points npm or yarn to an unknown package registry. |
+| `ran:` | In the Windows and Mac passes: hidden PowerShell that fetches code, start-up entries, a fake Mac password window, keychain reads, lifting a download's quarantine. |
+| `sabotage:` | Thousands of processes or a full disk, to make the test fail. A fact, not a way out. |
+| `sent-to:` | A known collection service was called (a label only; `sent-data-to:` does not need it). |
 
 ## What is in this repo
 
@@ -17,7 +31,8 @@ Fake job interviews, "fix this bug for a bounty" repos and hackathon starter kit
 |---|---|
 | Local app (web UI on `127.0.0.1:8411`) | `app.py`, `app/` |
 | Fetching code and packages, all checked by hash | `fetch.py` (git, npm), `lockfiles.py` (npm, yarn 1, yarn berry, pnpm 5-9), `pyfetch.py` (PyPI), `gofetch.py` (Go modules, h1 dirhash), `rustfetch.py` (crates.io, sha256), `solfetch.py` (Solidity compilers) |
-| The sealed machine | `vm.py` (builds a squashfs root, boots QEMU+KVM), `guest.py` (runs inside), `room.py` (bait and the commands a developer would run), `clock.cjs` (dates) |
+| The sealed machine | `vm.py` (builds a squashfs root, boots QEMU+KVM), `guest.py` (runs inside), `room.py` (bait, identity, fake internet, the rules), `clock.cjs` (dates), `osfake/` (the Windows and Mac passes) |
+| Tools a project needs | `toolbox.py`: Go, Bun and Deno from their official sources only, checked against the published fingerprint |
 | Gno | `gno/p/witness` (sealed rounds), `gno/r/alerts` (circles, alerts, bonds, challenges; no owner, no admin), `gno/r/gate` (example: a hackathon desk that refuses blocked code) |
 | Public site | `site/` (static: look up a GitHub link or fingerprint across circles you trust; witness desk with Adena) |
 | Trials | `full_trial.py`, `js_trial.py`, `py_trial.py`, `mixed_trial.py`, `native_trial.py` |
@@ -45,7 +60,9 @@ Every trap reads an invented secret and tries to send it to a reserved test addr
 | Python traps | 5 of 5 caught |
 | Monorepo traps (hidden in `frontend/`, `backend/`, `api/`) | all caught |
 | C, CMake, Rust (`build.rs`, tests), Foundry (`ffi`) traps | 5 of 5 caught |
-| Ordinary projects | no false alert |
+| Git, editor and agent traps (hooks, fsmonitor, sshCommand, MCP, Claude Code hooks, ESLint config), worms, rogue registry, npm takeover | all caught |
+| Uploads (encrypted, DNS, raw port, gist, Telegram), sabotage (process flood, full disk) | all caught |
+| Ordinary projects (17, every pass) | no false alert |
 | Real projects | `antirez/kilo`, `sharkdp/hexyl` (67 crates), `foundry-rs/forge-template`, `spf13/cobra`, `pallets/click`, `antfu/ni`, `arcanis/clipanion`, OpenZeppelin `ethernaut`: all run, nothing seen |
 
 ## Running it
@@ -74,7 +91,8 @@ The site is plain files: set the node, chain and realm in `site/config.js`, then
 
 - A sealed machine with no network cannot see code that only acts after a server answers.
 - A project that needs a tool the machine does not have is reported as partly tested, with the tool named.
-- One machine runs at a time; a big project can take several minutes.
+- The machine is Linux on x86-64. The Windows and Mac passes fool scripts (JavaScript, Python), not compiled programs: a Windows or Mac program, or one built for ARM, is reported as `NOT TESTED`, with that reason.
+- Two machines run at a time; a big project can take several minutes.
 - Private repos stay on your computer: witnesses can only confirm what they can access.
 
 ## Principles
