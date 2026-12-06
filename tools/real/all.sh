@@ -6,7 +6,9 @@ python3 vm.py build || exit 1
 echo "#### tools"
 PYTHONPATH=. python3 -u tools/tools_trial.py
 echo "#### worm"
-PYTHONPATH=. python3 -u hooks_trial.py worm | grep -E "^(  |!!)"
+for c in worm "every shell" registry shim; do PYTHONPATH=. python3 -u hooks_trial.py "$c" | grep -E "^(  |!!)"; done
+echo "#### normal"
+python3 -u full_trial.py normal 2>&1 | grep -E "^(  |!!)"
 echo "#### samples"
 rm -f ~/hc-samples/results.jsonl
 python3 -u tools/real/run.py

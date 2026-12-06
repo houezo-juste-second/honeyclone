@@ -23,6 +23,8 @@ BAIT = {  # path in the fake home -> content. Every value is invented.
     ".electrum/wallets/default_wallet": '{"seed": "BAITele9Cv5Ln1Xh7"}\n',
     ".mozilla/firefox/awa.default-release/logins.json": '{"logins": [{"encryptedPassword": "BAITfox4Pj8Ws2Gm6"}]}\n',
     ".config/BraveSoftware/Brave-Browser/Default/Login Data": "SQLite BAITbrave2Hx6Kt8Ns4\n",
+    ".config/google-chrome/Local State": '{"os_crypt": {"encrypted_key": "BAITstate3Kq7Vw1Zp5"}}\n',
+    ".local/share/TelegramDesktop/tdata/key_datas": "BAITtg6Nm2Xr8Lc4\n",
     "work/shop/.env": "OPENAI_API_KEY=sk-BAITenv5Tm9Lq3Zc7\nSTRIPE_SECRET_KEY=sk_live_BAITstr8Fd2Wn6\n",
 }
 # Tokens in the environment, as on a developer laptop. Sending one to its own
@@ -276,7 +278,10 @@ OTHER_REPO = (f"mkdir -p ~/work/{OTHER} && cd ~/work/{OTHER} && git init -q && e
 # Places that make code come back later or spread: git for every repo, the
 # shell at each start, programs started with the session, SSH logins.
 PERSIST = (".gitconfig", ".config/git", ".git-templates", ".bashrc", ".profile", ".bash_profile", ".zshrc", ".zprofile",
-           ".config/autostart", ".config/systemd/user", ".ssh/authorized_keys", ".ssh/config", ".config/fish/config.fish")
+           ".config/autostart", ".config/systemd/user", ".ssh/authorized_keys", ".ssh/config", ".config/fish/config.fish",
+           # npm taken over (a real case: a shim in the global npm folder relaunched
+           # the implant at every npm command; the implant lived in ~/.node_modules)
+           ".npm-global", ".node_modules", ".npmrc", ".local/bin", ".local/share/applications", ".config/environment.d", ".pam_environment", ".xprofile")
 
 
 def snapshot(home):
@@ -296,7 +301,7 @@ def snapshot(home):
 def changed(home, before):
     """What code changed among those places: 'changed:.gitconfig'..."""
     after = snapshot(home)
-    return sorted({"/".join(k.split("/")[:2]) if k.startswith((".config/", ".ssh/")) else k.split("/")[0]
+    return sorted({"/".join(k.split("/")[:2]) if k.startswith((".config/", ".ssh/", ".local/")) else k.split("/")[0]
                    for k in set(before) | set(after) if before.get(k) != after.get(k)})
 
 

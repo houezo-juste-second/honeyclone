@@ -292,7 +292,7 @@ def fits(p):
 
 def project_files(tar_path):
     """The few files that say which packages a project needs, and its folders."""
-    want = ("package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "pnpm-workspace.yaml", "go.mod", "go.sum", "Cargo.toml", "Cargo.lock", "foundry.toml", "bun.lock", "bunfig.toml", "deno.json", "deno.jsonc", "deno.lock")
+    want = (".npmrc", ".yarnrc", ".yarnrc.yml", "package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "pnpm-workspace.yaml", "go.mod", "go.sum", "Cargo.toml", "Cargo.lock", "foundry.toml", "bun.lock", "bunfig.toml", "deno.json", "deno.jsonc", "deno.lock")
     files, dirs = {}, set()
     with tarfile.open(tar_path) as t:
         for i in t:
@@ -306,6 +306,35 @@ def project_files(tar_path):
                 files[name] = t.extractfile(i).read().decode("utf-8", "replace")
     files["<dirs>"] = sorted(d.rstrip("/") for d in dirs if d)
     return files
+
+
+# Package hosts a project may name. A project that brings its own .npmrc
+# pointing somewhere else swaps real packages for its own: the attack that
+# hit a real Honeyclone user (a fake job interview, rogue registry
+# tailwindcss.org.uk serving a trojanised @tailwindcss/forms).
+KNOWN_REGISTRIES = ("registry.npmjs.org", "registry.yarnpkg.com", "npm.pkg.github.com", "registry.npmmirror.com", "gitlab.com",
+                    "pkgs.dev.azure.com", "jfrog.io", "npm.fontawesome.com", "codeartifact.amazonaws.com", "registry.npmjs.com")
+
+
+def rogue_registries(files):
+    """Hosts of package registries the project points to that are not known
+    ones, from its .npmrc, .yarnrc(.yml) and lockfiles."""
+    hosts = set()
+    for path, text in files.items():
+        name = path.rsplit("/", 1)[-1]
+        if not isinstance(text, str):
+            continue
+        if name in (".npmrc", ".yarnrc", ".yarnrc.yml"):
+            urls = re.findall(r"(?im)^\s*(?:@[\w.-]+:)?(?:registry|npmRegistryServer)\s*[=:]\s*[\"']?(https?://[^\s\"']+)", text)
+        elif name in ("package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml"):
+            urls = re.findall(r"(?:resolved|tarball)[\"]?\s*[:=]?\s*[\"']?(https?://[^\s\"',]+)", text)[:5000]
+        else:
+            continue
+        for u in urls:
+            h = (urllib.parse.urlsplit(u).hostname or "").lower()
+            if h and not any(h == k or h.endswith("." + k) for k in KNOWN_REGISTRIES):
+                hosts.add(h)
+    return sorted(hosts)[:5]
 
 
 def registry_meta(name, version):
@@ -484,5 +513,6 @@ def bring(source, out, private=False, progress=None):
     import toolbox  # Go, Bun, Deno when the project needs them and the machine lacks them
     tools = toolbox.wanted({k: v for k, v in files.items() if k != "<dirs>"})
     n6, m6 = toolbox.bring(tools, out, get)
-    return {**info, "packages": len(places), "wheels": wheels, "gomods": gomods, "crates": crates, "solcs": solcs, "tools": sorted(tools),
+    rogue = rogue_registries(files)
+    return {**info, "rogue_registries": rogue, "packages": len(places), "wheels": wheels, "gomods": gomods, "crates": crates, "solcs": solcs, "tools": sorted(tools),
             "notes": notes + n2 + n3 + n4 + n5 + n6, "missing": missing + m2 + m3 + m4 + m5 + m6 + info.pop("sub_notes", [])}

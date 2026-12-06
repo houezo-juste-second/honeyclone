@@ -201,6 +201,9 @@ def scan(source, on_pass=None, private=False):
     info["partial"] = sorted({x for r in runs.values() for x in r.get("partial", [])} | set(info["missing"]))[:12]
     opened = sorted({o for r in runs.values() for o in r["opened"]})
     facts = describe(runs, opened) or ("sent:bait" if worst == "CAUGHT" else "none")
+    if info.get("rogue_registries"):  # its own package source: real packages swapped for others
+        worst = "CAUGHT"
+        facts = ",".join(["registry:" + h for h in info["rogue_registries"]] + ([facts] if facts not in ("none", "sent:bait") else []))[:200]
     return {"verdict": worst, "facts": facts, "why": "; ".join(info["notes"]), **info, "passes": runs, "seconds": round(time.time() - t, 1)}
 
 
