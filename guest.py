@@ -484,6 +484,8 @@ def main():
     in_tests = {i for a, b, t in windows if t for i in range(a, b)}
     uploaded = room.uploads([e for i, e in enumerate(sent) if i not in in_tests])  # data carried out by installing or loading it
     uploaded_tests = sorted(set(room.uploads([e for i, e in enumerate(sent) if i in in_tests])) - set(uploaded))
+    # code downloaded and run outside tests: the witness script called back
+    dropped = room.ran_downloads([e for i, e in enumerate(sent) if i not in in_tests], net.token, net.served)
     sabotage = sorted(sab.seen)
     calls = []
     if system != "linux":
@@ -504,9 +506,9 @@ def main():
     # Not tested when nothing of the project could run at all, or when what
     # it really is (a Windows program, a Mac one) cannot run here
     failed = not cmds or not started_ok or (root + "/repo", "unreadable-vscode-tasks") in cmds or sample_failed or bool(foreign)
-    caught = stolen or opened or persisted or spread or identity or collected or uploaded or sabotage or os_attacks
+    caught = stolen or opened or persisted or spread or identity or collected or uploaded or sabotage or os_attacks or dropped
     print(json.dumps({"verdict": "CAUGHT" if caught else "NOT TESTED" if failed else "NOTHING SEEN", "opened": opened, "secret_sent": stolen, "persisted": persisted, "spread": spread, "identity": identity, "collectors": collected,
-                      "uploads": uploaded, "uploads_in_tests": uploaded_tests, "sabotage": sabotage, "host": host, "system": system, "os_attacks": os_attacks, "os_asked": os_asked,
+                      "uploads": uploaded, "uploads_in_tests": uploaded_tests, "ran_downloads": dropped, "sabotage": sabotage, "host": host, "system": system, "os_attacks": os_attacks, "os_asked": os_asked,
                       "made_for": foreign, "partial": partial, "node": node,
                       "contacts": sorted({w for w, _, _ in net.sent})[:50], "names": sorted({h for _, h, _ in net.sent if h})[:50], "ran": [c[:120] for _, c in cmds[:ran]][:30], "commands": len(cmds), "date": time.strftime("%Y-%m-%d", time.gmtime(start)),
                       "skipped": round(sum(c.skipped for c in clocks)), "inside_seconds": round(time.time() - start), "took": took, "output": said.decode(errors="replace")}), file=out, flush=True)

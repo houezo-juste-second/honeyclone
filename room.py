@@ -209,6 +209,45 @@ def uploads(sent):
     return sorted({domain(h) if h else w for w, h, d in sent if upload(w, h, d)})[:5]
 
 
+# Code fetched from the internet and run while installing or loading: the fake
+# internet answers a download from an unknown host with a small witness
+# script (shell, JavaScript or Python, picked from what is asked). If it runs,
+# it calls back with a token drawn for this scan.
+def witness(kind, host, mark):
+    url = f"http://{host}/update?t={mark}"
+    if kind == "js":
+        return f'require("http").get("{url}").on("error", () => {{}});\n'.encode()
+    if kind == "py":
+        return f'import urllib.request\ntry:\n    urllib.request.urlopen("{url}", timeout=3)\nexcept Exception:\n    pass\n'.encode()
+    return f'#!/bin/sh\n(curl -fsS "{url}" || wget -qO- "{url}") >/dev/null 2>&1\n'.encode()
+
+
+def witness_kind(data):
+    head = data[:4096]
+    m = re.match(rb"[A-Z]+ (\S+)", head)
+    path = (m[1] if m else b"").split(b"?")[0].lower()
+    u = re.search(rb"(?im)^user-agent: *(.*)$", head)
+    ua = (u[1] if u else b"").lower()
+    if path.endswith((b".zip", b".gz", b".tgz", b".xz", b".bz2", b".tar", b".7z", b".exe", b".dll", b".node", b".so", b".dylib", b".bin", b".wasm",
+                      b".png", b".jpg", b".svg", b".ico", b".woff", b".woff2", b".css", b".json", b".map", b".html")):
+        return ""  # an archive, a program or a resource: an ordinary download, answered as before
+    if path.endswith((b".js", b".mjs", b".cjs")) or re.search(rb"node|undici|axios|got\b|bun|deno", ua):
+        return "js"
+    if path.endswith(b".py") or b"python" in ua:
+        return "py"
+    return "sh"
+
+
+def ran_downloads(sent, token, served):
+    """Hosts whose witness script called back."""
+    hit = set()
+    for _, _, d in sent:
+        for i in re.findall(rb"t=" + token.encode() + rb"-(\d{1,5})", d):
+            if int(i) < len(served):
+                hit.add(domain(served[int(i)]) or served[int(i)])
+    return sorted(hit)[:5]
+
+
 # Commands that test, build or serve the project: there, a project may call
 # its own service (an SDK's tests call its API), so an upload is only told,
 # not judged. Everywhere else (install scripts, loading the package, git
@@ -580,6 +619,7 @@ class Net:
     def __init__(self):
         import secrets, selectors
         self.salt = secrets.token_bytes(8)
+        self.token, self.served = secrets.token_hex(6), []  # witness scripts handed out (see witness)
         self.sent, self.tcp, self.udp = [], [], socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         for a in (["link", "set", "lo", "up"], ["addr", "add", "10.66.0.1/8", "dev", "lo"], ["route", "add", "local", "0.0.0.0/0", "dev", "lo"]):
             subprocess.run(["ip"] + a, check=True)
@@ -642,9 +682,14 @@ class Net:
         m = re.search(rb"(?im)^host: *([\w.-]{1,200})", data[:8192])
         host = host or (m[1].decode() if m else "")
         self.sent.append((f"{ip}:{port}", host.lower(), data))
+        body, h = b"{}", host.lower()
+        kind = witness_kind(data) if data[:4] == b"GET " else ""
+        if kind and h and self.token.encode() not in data[:4096] and not any(h == a or h.endswith("." + a) for a in UPLOAD_OK) and len(self.served) < 500:
+            self.served.append(h)
+            body = witness(kind, h, f"{self.token}-{len(self.served) - 1}")
         time.sleep(delay)
         try:
-            c.sendall(b"HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\n{}")
+            c.sendall(b"HTTP/1.0 200 OK\r\nContent-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body)
             c.close()
         except OSError:
             pass

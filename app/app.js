@@ -37,6 +37,7 @@ const SAID = {
   "sent-data-to": (d) => `sent data to ${d} while installing or loading`,
   sabotage: (d) => (d === "disk-filled" ? "tried to fill the disk so the test would fail" : "started thousands of processes so the test would fail"),
   ran: (d) => RAN[d.replace(/\.exe$/i, "")] || `ran ${d}`,
+  "ran-download": (d) => `downloaded code from ${d} and ran it while installing or loading`,
   "tests-sent-to": (d) => `its tests sent data to ${d} (told, not judged: tests may call their own service)`,
   sent: () => "sent a fake secret out",
 };

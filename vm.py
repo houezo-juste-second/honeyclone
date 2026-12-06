@@ -240,6 +240,7 @@ def describe(runs, opened):
     out += ["sent-data-to:" + c for c in sorted({c for r in runs.values() for c in r.get("uploads", [])})]
     out += ["sabotage:" + c for c in sorted({c for r in runs.values() for c in r.get("sabotage", [])})]
     out += ["ran:" + c for c in sorted({c for r in runs.values() for c in r.get("os_attacks", [])})]
+    out += ["ran-download:" + c for c in sorted({c for r in runs.values() for c in r.get("ran_downloads", [])})]
     out += ["tests-sent-to:" + c for c in sorted({c for r in runs.values() for c in r.get("uploads_in_tests", [])})]
     return ",".join(re.sub(r"[^a-z0-9./:,_-]", "-", x.lower()) for x in out)[:200]
 

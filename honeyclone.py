@@ -29,7 +29,7 @@ RAN = {"powershell": "ran a hidden PowerShell command that fetches code (Windows
 SAID = {"read": "opened {}, a fake secret", "changed": "changed {}, so it comes back later", "spread": "slipped a copy of itself into another project's commit",
         "registry": "swapped the package registry for an unknown one: {}", "leaked:machine-name": "sent the computer's name to {}",
         "sent-to": "called {}, a service made to collect what scripts send", "sent-data-to": "sent data to {} while installing or loading",
-        "tests-sent-to": "its tests sent data to {} (told, not judged: tests may call their own service)", "sent": "sent a fake secret out"}
+        "ran-download": "downloaded code from {} and ran it while installing or loading", "tests-sent-to": "its tests sent data to {} (told, not judged: tests may call their own service)", "sent": "sent a fake secret out"}
 
 
 def plain(facts):
