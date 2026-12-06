@@ -493,7 +493,10 @@ def commands(repo, npm_roots=None, py_roots=None):
     for r in ([""] if py_roots is None else py_roots):
         f = os.path.join(repo, r) if r else repo
         if os.path.isfile(os.path.join(f, "setup.py")):
-            out.append((f, "python3 setup.py build"))
+            # what "pip install" sets off; the machine's setuptools stand-in
+            # (pyshim/) when the project did not bring the real one
+            shim = "" if os.path.isdir(site + "/setuptools") else "PYTHONPATH=/usr/lib/hcpy:$PYTHONPATH "
+            out.append((f, shim + "python3 setup.py install --user < /dev/null"))
         path = f"PYTHONPATH={f}:{f}/src:$PYTHONPATH " if r else ""
         tests = [d for d in ("tests", "test", "testing") if os.path.isdir(os.path.join(f, d))]
         if pytest:

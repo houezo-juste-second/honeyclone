@@ -223,6 +223,10 @@ def sample_commands(repo):
         for x in [x for x in bins if isinstance(x, str) and re.fullmatch(r"[\w./-]{1,120}", x) and ".." not in x][:3]:
             out.append((repo, f"node {x} < /dev/null"))
             out.append((repo, f"node {x} --help < /dev/null"))
+    # "pip install" of a source package runs its setup.py: run it the same way,
+    # with a setuptools stand-in (the machine has none; see pyshim/)
+    if os.path.isfile(repo + "/setup.py"):
+        out.append((repo, "PYTHONPATH=/usr/lib/hcpy:$PYTHONPATH python3 setup.py install < /dev/null"))
     tops = set()
     for d, dirs, files in os.walk(repo):
         if "top_level.txt" in files and d.endswith((".egg-info", ".dist-info")):
