@@ -231,7 +231,8 @@ def witness_kind(data):
     if path.endswith((b".zip", b".gz", b".tgz", b".xz", b".bz2", b".tar", b".7z", b".exe", b".dll", b".node", b".so", b".dylib", b".bin", b".wasm",
                       b".png", b".jpg", b".svg", b".ico", b".woff", b".woff2", b".css", b".json", b".map", b".html")):
         return ""  # an archive, a program or a resource: an ordinary download, answered as before
-    if path.endswith((b".js", b".mjs", b".cjs")) or re.search(rb"node|undici|axios|got\b|bun|deno", ua):
+    # no user-agent at all: Node's own http module (curl, wget and Python always send one)
+    if path.endswith((b".js", b".mjs", b".cjs")) or not ua.strip() or re.search(rb"node|undici|axios|got\b|bun|deno", ua):
         return "js"
     if path.endswith(b".py") or b"python" in ua:
         return "py"
