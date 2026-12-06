@@ -25,7 +25,7 @@ def build():
     for l in ("bin", "lib", "lib64", "sbin"):
         os.symlink("usr/bin" if l == "sbin" else f"usr/{l}", f"{st}/{l}")
     os.symlink("bin", f"{st}/usr/sbin")
-    tools = "python3.12 dash bash cat cp ls mkdir rm chmod chown sleep echo env head tail grep sed find tar id uname hostname whoami date ip base64 ldd git curl wget openssl".split()
+    tools = "python3.12 dash bash cat cp ls mkdir rm chmod chown sleep echo env head tail grep sed find tar id uname hostname whoami date ip base64 ldd git curl wget openssl mv ln touch tr cut sort uniq mawk xargs basename dirname readlink stat sha256sum md5sum mktemp ps pkill kill nohup xz gzip file wc du df".split()
     libs = set()
     for t in tools:
         p = os.path.realpath(shutil.which(t))
@@ -38,6 +38,9 @@ def build():
         libs.update(re.findall(r"(/\S+\.so\S*)", subprocess.run(["ldd", os.path.expanduser(path)], capture_output=True, text=True).stdout))
     node = os.path.expanduser(NODES[max(NODES)])
     os.symlink(f"/usr/node/{max(NODES)}/bin/node", f"{st}/usr/bin/node")
+    os.symlink("mawk", f"{st}/usr/bin/awk")
+    shutil.copy(f"{HERE}/unzip_shim.py", f"{st}/usr/bin/unzip")  # second stages often come as a ZIP
+    os.chmod(f"{st}/usr/bin/unzip", 0o755)
     # yarn and pnpm, any version: scripts go through npm (see pm_shim.py)
     for name in ("yarn", "yarnpkg", "pnpm"):
         shutil.copy(f"{HERE}/pm_shim.py", f"{st}/usr/bin/{name}")
@@ -243,12 +246,14 @@ def scan_sample(zip_path, passes=PASSES[:2], wall=200):
         for name in ("places.json", "links.json", "wheels.json"):
             open(f"{out}/{name}", "w").write("[]")
         notes = sample_packages(zip_path, out)
+        fetched = round(time.time() - t)
         shutil.copy(zip_path, out + "/sample.zip")
         disk = pack(out)
-        for w in passes:
-            runs[w] = boot_disk(disk, w, wall)
-            if runs[w]["verdict"] == "CAUGHT":
-                break
+        n = len(json.load(open(out + "/places.json"))) + len(json.load(open(out + "/wheels.json")))
+        # both passes at once: a sample takes the time of one machine
+        with ThreadPoolExecutor(len(passes)) as ex:
+            for w, r in zip(passes, ex.map(lambda w: boot_disk(disk, w, wall + int(0.3 * n)), passes)):
+                runs[w] = r
     finally:
         shutil.rmtree(out)
         if disk:
@@ -257,7 +262,7 @@ def scan_sample(zip_path, passes=PASSES[:2], wall=200):
     opened = sorted({o for r in runs.values() for o in r["opened"]})
     worst = "CAUGHT" if "CAUGHT" in v else "NOTHING SEEN" if set(v) == {"NOTHING SEEN"} else "NOT TESTED"
     return {"verdict": worst, "facts": describe(runs, opened) or ("sent:bait" if worst == "CAUGHT" else "none"),
-            "passes": runs, "notes": notes, "seconds": round(time.time() - t, 1)}
+            "passes": runs, "notes": notes, "fetch_seconds": fetched, "packages": n, "seconds": round(time.time() - t, 1)}
 
 
 def sample_packages(zip_path, out):
