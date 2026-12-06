@@ -1,7 +1,7 @@
 // The whole story with real transactions on a local node.
 import { createHash, randomBytes } from 'crypto';
 import { execFileSync } from 'child_process';
-const D = '/mnt/c/Users/Juste13/baitroom/tools/call.sh', A = 'gno.land/r/honeyclone/alerts';
+const D = '/mnt/c/Users/Juste13/honeyclone/tools/call.sh', A = 'gno.land/r/honeyclone/alerts';
 const sh = a => { try { return execFileSync('wsl', ['-d', 'Ubuntu', '--', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return String(e.stdout) + e.stderr; } };
 const call = (k, r, coins, f, ...a) => { const o = sh(['bash', D, k, r, String(coins), f, ...a.map(String)]); console.log(k.padEnd(5), f.padEnd(13), /OK!/.test(o) ? ('OK ' + (o.match(/^\((.*)\)$/m)?.[1] ?? '')).slice(0, 70).padEnd(72) + 'gas ' + o.match(/GAS USED:\s*(\d+)/)?.[1] + ' deposit ' + (o.match(/STORAGE FEE:\s*(\S+)/)?.[1] ?? 0) : 'REFUSED: ' + (o.match(/Data: ([^\n]*)/)?.[1] ?? o.slice(-300))); };
 const keys = Object.fromEntries([...sh(['bash', '-c', 'cat ~/bgkeys.txt']).matchAll(/\. (\w+) \(local\) - addr: (g1\w{38})/g)].map(m => [m[1], m[2]]));

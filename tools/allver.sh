@@ -1,4 +1,4 @@
-rm -rf ~/br && cp -r /mnt/c/Users/Juste13/baitroom ~/br && cd ~/br && export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+rm -rf ~/br && cp -r /mnt/c/Users/Juste13/honeyclone ~/br && cd ~/br && export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 python3 vm.py build
 echo "#### traps"
 python3 -u full_trial.py traps 2>&1 | grep -E '^(  |!!)'

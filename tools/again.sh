@@ -1,4 +1,4 @@
-cd /mnt/c/Users/Juste13/baitroom
+cd /mnt/c/Users/Juste13/honeyclone
 echo "#### again" >> results-full.txt
 BR_MACHINES=1 bash run.sh bash -c 'python3 vm.py build && python3 - <<"P"
 import sys; sys.argv = ["x", "none"]

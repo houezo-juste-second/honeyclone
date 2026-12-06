@@ -1,4 +1,4 @@
-rm -rf ~/brt && cp -r /mnt/c/Users/Juste13/baitroom ~/brt && cd ~/brt && export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+rm -rf ~/brt && cp -r /mnt/c/Users/Juste13/honeyclone ~/brt && cd ~/brt && export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 python3 vm.py build
 echo "#### mixed"
 python3 -u mixed_trial.py
