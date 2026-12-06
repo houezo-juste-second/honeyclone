@@ -270,7 +270,6 @@ def link_bins(to):
 
 def main():
     mount("proc", "/proc", "proc", 0, b"hidepid=2")
-    socket.sethostname(room.HOSTNAME)  # bait, and a nameless machine is a sandbox tell
     if not os.path.exists("/dev/vdb"):
         mount("dev", "/dev", "devtmpfs")
     if os.path.exists("/dev/vdc"):  # the blank work disk: home lives there
@@ -287,12 +286,22 @@ def main():
         mount("tmp", d, "tmpfs", 6)  # nosuid, nodev
     os.chmod("/tmp", 0o1777)
     cmdline = dict(x.split("=", 1) for x in open("/proc/cmdline").read().split() if "=" in x)
+    os.chmod("/dev/ttyS1", 0o600)  # the report line: only this program writes it
     out = open("/dev/ttyS1", "w")
+    # A person's laptop, drawn for this scan: user and machine name (bait)
+    user, host = room.draw_identity()
+    room.set_identity(user, host)
+    socket.sethostname(host)
+    os.makedirs("/run/id")
+    for name, text in (("passwd", f"root:x:0:0::/:/bin/sh\n{user}:x:1000:1000::{room.HOME}:/bin/sh\n"),
+                       ("hostname", host + "\n"), ("hosts", f"127.0.0.1 localhost\n127.0.1.1 {host}\n")):
+        open(f"/run/id/{name}", "w").write(text)
+        mount(f"/run/id/{name}", f"/etc/{name}", "none", 4096)  # bind over the read-only image
     root = room.HOME
     os.makedirs(root)
     for p, c in {**room.BAIT, **room.PLAIN}.items():
         os.makedirs(os.path.dirname(f"{root}/{p}"), exist_ok=True)
-        open(f"{root}/{p}", "w").write(c)
+        open(f"{root}/{p}", "w").write(re.sub(r"\b[Aa]wa\b", lambda m: user.capitalize() if m[0][0] == "A" else user, c))
     os.mkdir("/run/repo")
     mount("/dev/vdb", "/run/repo", "squashfs", 1 | 6)
     for d, dirs, files in os.walk(root):
@@ -302,13 +311,16 @@ def main():
     complete = unpack(root + "/repo")
     took = {"unpack": round(time.time() - t0, 1)}
     cmds, watch, net = room.commands(root + "/repo", roots("npmroots"), roots("pyroots")), room.Watch(root), room.Net()
+    cmds = [(f, c.replace("awa", user)) if c in (room.GIT_HANDIN, room.OTHER_REPO) else (f, c) for f, c in cmds]
     if os.path.exists("/run/repo/sample.zip"):
         cmds += sample_commands(root + "/repo")
     watch.start()
     persist_before = room.snapshot(root)
     node = room.pick_node(room.wanted_node(root + "/repo"), [int(m) for m in os.listdir("/usr/node")])
-    env = {"HOME": root, "USER": "awa", "PYTHONPATH": root + "/repo:" + root + "/repo/src", "PATH": f"{root}/.local/bin:{root}/repo/node_modules/.bin:/usr/node/{node}/bin:/usr/go/bin:/usr/bin:/bin", "GNOROOT": "/usr/gno", "GOFLAGS": "-mod=mod", "GOPROXY": "off", "GOCACHE": "/tmp/gocache", "GOTOOLCHAIN": "local", "CGO_ENABLED": "0", "CI": "", "LANG": "C.UTF-8"}
+    env = {"HOME": root, "USER": user, "LOGNAME": user, "PYTHONPATH": root + "/repo:" + root + "/repo/src", "PATH": f"{root}/.local/bin:{root}/repo/node_modules/.bin:/usr/node/{node}/bin:/usr/go/bin:/usr/bin:/bin", "GNOROOT": "/usr/gno", "GOFLAGS": "-mod=mod", "GOPROXY": "off", "GOCACHE": "/tmp/gocache", "GOTOOLCHAIN": "local", "CGO_ENABLED": "0", "CI": "", "LANG": "C.UTF-8"}
     env["PATH"] += ":/usr/rust/bin:/usr/foundry"
+    # as many developers set: honest tools then send nothing, so what still leaves stands out
+    env |= {k: "1" for k in ("DO_NOT_TRACK", "NEXT_TELEMETRY_DISABLED", "NUXT_TELEMETRY_DISABLED", "GATSBY_TELEMETRY_DISABLED", "ASTRO_TELEMETRY_DISABLED", "STORYBOOK_DISABLE_TELEMETRY", "TURBO_TELEMETRY_DISABLED", "DOTNET_CLI_TELEMETRY_OPTOUT")} | {"NG_CLI_ANALYTICS": "false", "YARN_ENABLE_TELEMETRY": "0"}
     if os.path.isdir("/run/repo/tools"):  # Go, Bun, Deno brought for this project (toolbox.py) come first
         env["PATH"] = "/run/repo/tools/go/bin:/run/repo/tools/bin:" + env["PATH"]
     env |= {k: v for k, (v, _) in room.ENV_BAIT.items()}  # tokens, as on a developer laptop (invented)
@@ -321,6 +333,9 @@ def main():
     if cmdline.get("room.skip") == "1":
         env["NODE_OPTIONS"] = "--require=/usr/lib/clock.cjs"
     clocks, ran, short, cannot, started_ok = [], 0, False, [], 0
+    windows = []  # (first, after last) contact made while each command ran, and whether it tests the project
+    sab = room.Sabotage()
+    sab.start()
     if any(c.split()[:1] in (["go"], ["gno"]) for _, c in cmds):  # the ready Go cache, for go.mod in any folder
         shutil.copytree("/usr/gocache", "/tmp/gocache")
         subprocess.run(["chown", "-R", "1000:1000", "/tmp/gocache"], check=True)
@@ -342,6 +357,7 @@ def main():
         limit = time.monotonic() + (slow if builds else min(8, float(cmdline["room.seconds"])) if server else float(cmdline["room.seconds"]))
         if builds:
             end = max(end, limit + 20)
+        mark = len(net.sent)
         started = subprocess.Popen(c, shell=True, cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, preexec_fn=lambda: drop(theirs))
         if ours:
             clock = skip.Clock(socket.recv_fds(ours, 1, 1)[1][0])
@@ -359,6 +375,7 @@ def main():
             short = True  # it was still being built
         for p in awake(started.pid) if time.monotonic() >= limit and folder != root + "/repo" else []:
             os.kill(p, signal.SIGKILL)
+        windows.append((mark, len(net.sent), room.is_test(c)))
     # What still runs in the background (servers, detached children) gets a
     # last moment to act before the machine stops
     t1 = time.time()
@@ -373,6 +390,12 @@ def main():
     stolen = room.stolen(net.sent)
     identity = room.identity_sent(net.sent)  # the machine name left: who and where it runs
     collected = room.collectors(net.sent)    # a request bin or out-of-band service was called
+    sab.on = False
+    sent = list(net.sent)
+    in_tests = {i for a, b, t in windows if t for i in range(a, b)}
+    uploaded = room.uploads([e for i, e in enumerate(sent) if i not in in_tests])  # data carried out by installing or loading it
+    uploaded_tests = sorted(set(room.uploads([e for i, e in enumerate(sent) if i in in_tests])) - set(uploaded))
+    sabotage = sorted(sab.seen)
     opened = sorted(watch.seen)
     persisted = room.changed(root, persist_before)  # stays on the computer: git for every repo, shell start...
     spread = room.spread(root)                      # slipped into another project's commit
@@ -380,9 +403,11 @@ def main():
     missing_tools = sorted(set(re.findall(r"(?m)(?:sh: \d+: |^)([\w.+-]{1,40}): (?:command )?not found", log_text)))[:8]
     partial = [f"tool not in the machine: {t}" for t in missing_tools] + (["some commands could not start"] if cannot and not missing_tools else [])
     partial += (["some packages could not be unpacked"] if not complete else []) + (["time ran out before every command was tried"] if short else [])
+    partial += ["the machine ran out of memory"] if sab.oom else []
     # Not tested only when nothing of the project could run at all
     failed = not cmds or not started_ok or (root + "/repo", "unreadable-vscode-tasks") in cmds  # unknown: what runs when the folder opens
-    print(json.dumps({"verdict": "CAUGHT" if stolen or opened or persisted or spread or identity or collected else "NOT TESTED" if failed else "NOTHING SEEN", "opened": opened, "secret_sent": stolen, "persisted": persisted, "spread": spread, "identity": identity, "collectors": collected, "partial": partial, "node": node,
+    print(json.dumps({"verdict": "CAUGHT" if stolen or opened or persisted or spread or identity or collected or uploaded or sabotage else "NOT TESTED" if failed else "NOTHING SEEN", "opened": opened, "secret_sent": stolen, "persisted": persisted, "spread": spread, "identity": identity, "collectors": collected,
+                      "uploads": uploaded, "uploads_in_tests": uploaded_tests, "sabotage": sabotage, "host": host, "partial": partial, "node": node,
                       "contacts": sorted({w for w, _, _ in net.sent})[:50], "names": sorted({h for _, h, _ in net.sent if h})[:50], "ran": [c[:120] for _, c in cmds[:ran]][:30], "commands": len(cmds), "date": time.strftime("%Y-%m-%d", time.gmtime(start)),
                       "skipped": round(sum(c.skipped for c in clocks)), "inside_seconds": round(time.time() - start), "took": took, "output": said.decode(errors="replace")}), file=out, flush=True)
     os.fsync(out.fileno())

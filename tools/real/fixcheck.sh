@@ -9,6 +9,8 @@ echo "#### escape trial"
 python3 -u vm_trial.py 2>&1 | grep -E "^(  |!!)|outside"
 echo "#### normal"
 python3 -u full_trial.py normal 2>&1 | grep -E "^(  |!!)"
+echo "#### traps (hooks, uploads, sabotage)"
+PYTHONPATH=. python3 -u hooks_trial.py 2>&1 | grep -E "^(  |!!)"
 echo "#### samples: real malware retested"
 cp ~/hc-samples/results.jsonl ~/hc-samples/results.before-fix.jsonl
 python3 -c "

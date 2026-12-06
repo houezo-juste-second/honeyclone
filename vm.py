@@ -216,6 +216,9 @@ def describe(runs, opened):
         out.append("spread:other-repos")
     out += ["leaked:machine-name:" + h for h in sorted({h for r in runs.values() for h in r.get("identity", [])})]
     out += ["sent-to:" + c for c in sorted({c for r in runs.values() for c in r.get("collectors", [])})]
+    out += ["sent-data-to:" + c for c in sorted({c for r in runs.values() for c in r.get("uploads", [])})]
+    out += ["sabotage:" + c for c in sorted({c for r in runs.values() for c in r.get("sabotage", [])})]
+    out += ["tests-sent-to:" + c for c in sorted({c for r in runs.values() for c in r.get("uploads_in_tests", [])})]
     return ",".join(re.sub(r"[^a-z0-9./:,_-]", "-", x.lower()) for x in out)[:200]
 
 
@@ -227,7 +230,12 @@ def pack(folder):
     return disk
 
 
-PASSES = ["now", "skip", "2026-12-25", "2027-06-01", "2028-01-05"]
+# Days ahead, drawn again for every scan: no fixed date a virus could learn
+# and step around (Dec 24 instead of Dec 25), none to update by hand. A virus
+# that checks the date again and again is already seen by "skip", where each
+# of its waits moves the clock forward.
+AHEAD = {"soon": (20, 75), "later": (120, 330), "far": (400, 1100)}
+PASSES = ["now", "skip", "soon", "later", "far"]
 
 # If code ever got out of the machine, into QEMU, it would find no network
 # (own network space), could start no program (seccomp, spawn=deny), and
@@ -346,6 +354,10 @@ def boot_disk(disk, when="now", wall=150):
     with open(work, "wb") as f:
         f.truncate(8 << 30)
     subprocess.run(["/usr/sbin/mkfs.ext4", "-q", "-F", "-m", "0", "-O", "^has_journal", "-E", "lazy_itable_init=1,root_owner=0:0", work], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if when in AHEAD:
+        import datetime, secrets
+        a, b = AHEAD[when]
+        when = (datetime.date.today() + datetime.timedelta(days=a + secrets.randbelow(b - a))).isoformat()
     jump = when == "jump"
     a = ["unshare", "-Urnm", "sh", "-c", HIDE, "sh", "qemu-system-x86_64", "-nodefaults", "-no-user-config", "-display", "none", "-no-reboot", "-m", "1536", "-cpu", "max", "-smp", "1" if when == "jump" else "2", "-net", "none",
          "-sandbox", "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny",

@@ -5,9 +5,9 @@ const $ = (id) => document.getElementById(id);
 const PASSES = [
   ["now", "Today"],
   ["skip", "Today, long waits cut short"],
-  ["2026-12-25", "Christmas 2026"],
-  ["2027-06-01", "June 2027"],
-  ["2028-01-05", "January 2028"],
+  ["soon", "In a few weeks"],
+  ["later", "In some months"],
+  ["far", "In 1 to 3 years"],
 ];
 const WORD = { CAUGHT: "Caught.", "NOTHING SEEN": "Nothing seen.", "NOT TESTED": "Not tested." };
 const SAY = {

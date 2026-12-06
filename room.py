@@ -61,28 +61,148 @@ def stolen(sent):
                for f, hosts in ENV_FORMS for _, h, d in sent)
 
 
-# The machine's own name is bait too. Most real npm malware (dependency
-# confusion) steals who and where it runs, not files: user, machine name,
-# folder, often hidden in a DNS name (bxsol.awa.<host>.repo.<time>.oob...).
-# A real-looking Ubuntu name, and a machine without a name is a sandbox tell.
-HOSTNAME = "awa-ThinkPad-X13-Gen2"
-_ID = HOSTNAME.lower().encode()
-ID_PLAIN = [_ID, _ID.replace(b"-", b""), _ID[::-1], _ID.hex().encode()]
-ID_B64 = [f for v in (HOSTNAME.encode(), _ID) for f in forms(v)[3:]]
+# Who the machine is: a person's laptop, drawn again for every scan, so a
+# virus can never learn "the Honeyclone machine is called X" and stay quiet
+# there. The machine name is bait too: most real npm malware (dependency
+# confusion) steals who and where it runs, not files, often hidden in a DNS
+# name (bxsol.<user>.<host>.repo.<time>.oob...).
+USERS = ("awa", "kofi", "ines", "yao", "lina", "marc", "sara", "tom", "nadia", "eric", "fatou", "ali", "emma", "jean", "aminata", "david",
+         "mariam", "lucas", "chloe", "ibrahim", "sofia", "noah", "grace", "omar", "julie", "samuel", "aisha", "leo", "nora", "paul", "kwame",
+         "elena", "hugo", "zara", "felix", "maya", "victor", "rose", "adam", "clara")
+MODELS = ("ThinkPad-X13-Gen2", "ThinkPad-T14", "ThinkPad-E14", "XPS-13-9310", "XPS-15-9520", "Latitude-5420", "Latitude-7490", "Precision-3560",
+          "Inspiron-14-5420", "HP-EliteBook-840-G8", "HP-ProBook-450-G9", "HP-Pavilion-15", "IdeaPad-5-14", "Legion-5", "ROG-Strix-G15",
+          "Zenbook-14", "Vivobook-15", "Aspire-5", "Swift-3", "Surface-Laptop-4", "Precision-5570", "Yoga-Slim-7", "Galaxy-Book2", "System-Product-Name")
+
+
+def draw_identity():
+    """(user, machine name), drawn with the system's randomness."""
+    import secrets
+    user = secrets.choice(USERS)
+    host = f"{user}-{secrets.choice(MODELS)}"
+    return user, host + (f"-{secrets.randbelow(90) + 10}" if secrets.randbelow(4) == 0 else "")
+
+
+USER, HOSTNAME = "awa", "awa-ThinkPad-X13-Gen2"
+ID_PLAIN, ID_B64 = [], []
+
+
+def set_identity(user, host):
+    global USER, HOSTNAME, HOME, ID_PLAIN, ID_B64
+    USER, HOSTNAME, HOME = user, host, "/home/" + user
+    i = host.lower().encode()
+    ID_PLAIN = [i, i.replace(b"-", b""), i[::-1], i.hex().encode()]
+    ID_B64 = [f for v in (host.encode(), i) for f in forms(v)[3:]]
+
+
+set_identity(USER, HOSTNAME)
+
+
+def domain(h):
+    return ".".join(h.split(".")[-2:])
 
 
 def identity_sent(sent):
-    """Hosts that received the machine's name, in any common form."""
+    """Domains that received the machine's name, in any common form."""
     hosts = set()
     for w, h, d in sent:
         low = d.lower()
         if any(f in low for f in ID_PLAIN) or any(f in d for f in ID_B64) or (w == "dns" and any(f in h.encode() for f in ID_PLAIN)):
-            hosts.add(".".join((h or w).split(".")[-2:]))  # the domain: algamil7x.xyz
+            hosts.add(domain(h or w))
     return sorted(hosts)[:5]
 
 
-# Services made to collect what a script sends (request bins, out-of-band
-# testing). A package install has no reason to call them.
+# The action, not the address. Installing or loading a package never needs
+# to send data anywhere but a package registry. Any upload elsewhere is the
+# theft itself, even to a service nobody has listed yet, and even when what
+# is sent is encrypted and no bait mark can be seen in it.
+UPLOAD_OK = ("registry.npmjs.org", "registry.yarnpkg.com", "pypi.org", "files.pythonhosted.org", "upload.pypi.org", "crates.io", "static.crates.io",
+             "index.crates.io", "proxy.golang.org", "sum.golang.org", "github.com", "api.github.com", "amazonaws.com", "api.openai.com")
+# ... except these paths: a gist or a repo created with a stolen token is an upload
+UPLOAD_BAD_PATH = re.compile(rb"^(?:POST|PUT|PATCH) +/(?:gists|user/repos|repos/[^/ ]+/[^/ ]+/(?:issues|contents|releases|git/blobs))", re.I)
+
+
+def entropy(s):
+    import math
+    n = len(s)
+    return -sum(s.count(c) / n * math.log2(s.count(c) / n) for c in set(s)) if n else 0.0
+
+
+def dns_data(name):
+    """Data hidden in a DNS name: long random-looking labels before the domain."""
+    labels = name.split(".")[:-2]
+    return (any(len(x) >= 20 and (re.fullmatch(r"[0-9a-f]+", x) or entropy(x) >= 3.6) for x in labels) or sum(map(len, labels)) >= 60
+            or len(labels) >= 5 or any(re.fullmatch(r"\d{9,}", x) for x in labels))  # many pieces, or a timestamp
+
+
+def upload(w, h, d):
+    """True when this contact carried data out (not a plain download)."""
+    if w == "dns":
+        return dns_data(h) and not any(h == a or h.endswith("." + a) for a in UPLOAD_OK)
+    # the project's own local servers; nothing sent; or HTTPS the machine could not read
+    if w.startswith("127.") or h == "localhost" or not d or d[:1] == b"\x16":
+        return False
+    head, _, body = d.partition(b"\r\n\r\n")
+    m = re.match(rb"([A-Z]{3,7}) +(\S+) +HTTP/", head)
+    if m:
+        if UPLOAD_BAD_PATH.match(head):
+            return True
+        if any(h == a or h.endswith("." + a) for a in UPLOAD_OK):
+            return False
+        return (m[1] in (b"POST", b"PUT", b"PATCH") and len(body.strip()) > 0) or len(m[2].partition(b"?")[2]) >= 100
+    return not any(h == a or h.endswith("." + a) for a in UPLOAD_OK)   # raw bytes sent on a socket
+
+
+def uploads(sent):
+    return sorted({domain(h) if h else w for w, h, d in sent if upload(w, h, d)})[:5]
+
+
+# Commands that test, build or serve the project: there, a project may call
+# its own service (an SDK's tests call its API), so an upload is only told,
+# not judged. Everywhere else (install scripts, loading the package, git
+# hooks, what runs in the background at the end) an upload is a theft.
+TEST_CMD = re.compile(r"(npm (run|test)|yarn|pnpm|bun (run|test)|deno (task|test)|(python3 -m )?pytest|python3 -m unittest|go (test|build|vet)|gno test|cargo|forge|make|cmake|\./configure)\b")
+
+
+def is_test(cmd):
+    return bool(TEST_CMD.match(cmd))
+
+
+class Sabotage(threading.Thread):
+    """Watches for a project that tries to wear the machine out so that the
+    test ends with nothing seen: thousands of processes, a full disk. Those
+    become facts. Running out of memory is only told: big builds do it too."""
+    def __init__(self, places=("/home", "/tmp")):
+        super().__init__(daemon=True)
+        self.places, self.seen, self.oom, self.on = places, set(), False, True
+        self.base = self.tasks()
+        self.oom0 = self.ooms()
+
+    @staticmethod
+    def tasks():
+        return int(open("/proc/loadavg").read().split()[3].split("/")[1])
+
+    @staticmethod
+    def ooms():
+        m = re.search(r"(?m)^oom_kill (\d+)", open("/proc/vmstat").read())
+        return int(m[1]) if m else 0
+
+    def run(self):
+        while self.on:
+            try:
+                if self.tasks() - self.base >= 190:
+                    self.seen.add("too-many-processes")
+                for p in self.places:
+                    s = os.statvfs(p)
+                    if s.f_blocks and s.f_bavail / s.f_blocks < 0.02:
+                        self.seen.add("disk-filled")
+                self.oom = self.oom or self.ooms() > self.oom0
+            except (OSError, ValueError, IndexError):
+                pass
+            time.sleep(0.5)
+
+
+# Services made to collect what a script sends. Only a label now: the
+# upload rule above catches the ones nobody has listed.
 COLLECTORS = ("webhook.site", "pipedream.net", "requestbin.net", "requestcatcher.com", "beeceptor.com", "hookbin.com", "interact.sh", "oast.fun",
               "oast.pro", "oast.live", "oast.site", "oast.online", "oast.me", "oastify.com", "burpcollaborator.net", "canarytokens.com", "dnslog.cn",
               "ceye.io", "ngrok.io", "ngrok-free.app", "ngrok.app", "requestrepo.com", "webhook.cool", "postb.in", "ptsv3.com")
@@ -397,26 +517,56 @@ class Watch(threading.Thread):
 
 
 class Net:
-    """Every address on earth is this machine. Nothing leaves."""
+    """Every address on earth is this machine. Nothing leaves. Each name gets
+    its own address, drawn again for every scan, and answers take a little
+    time: one address for the whole internet, answering at once, gave the
+    fake away."""
+    PORTS = tuple(range(1, 1025)) + (1080, 1337, 2222, 3000, 3333, 4444, 5000, 5555, 6666, 6667, 7777, 8000, 8080, 8443, 8545, 8888, 9000, 9001, 9090, 9999, 31337)
+
     def __init__(self):
+        import secrets, selectors
+        self.salt = secrets.token_bytes(8)
         self.sent, self.tcp, self.udp = [], [], socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         for a in (["link", "set", "lo", "up"], ["addr", "add", "10.66.0.1/8", "dev", "lo"], ["route", "add", "local", "0.0.0.0/0", "dev", "lo"]):
             subprocess.run(["ip"] + a, check=True)
-        for p in (80, 443, 1337, 3000, 4444, 8080, 8545):
+        resource.setrlimit(resource.RLIMIT_NOFILE, (8192, 8192))  # one socket per port
+        self.sel = selectors.DefaultSelector()
+        for p in self.PORTS:
+            if p == 53:
+                continue
             s = socket.socket()
             s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            s.bind(("0.0.0.0", p))
+            try:
+                s.bind(("0.0.0.0", p))
+            except OSError:
+                s.close()
+                continue
             s.listen(50)
-            threading.Thread(target=self.accept, args=(s, p), daemon=True).start()
+            s.setblocking(False)
+            self.sel.register(s, selectors.EVENT_READ, p)
+        threading.Thread(target=self.accept, daemon=True).start()
         self.udp.bind(("0.0.0.0", 53))
         threading.Thread(target=self.dns, daemon=True).start()
 
-    def accept(self, s, port):
-        while True:
-            c, _ = s.accept()
-            threading.Thread(target=self.talk, args=(c, c.getsockname()[0], port), daemon=True).start()
+    def address(self, name):
+        """A public-looking address for a name, the same for the whole scan."""
+        import hashlib
+        h = hashlib.sha256(self.salt + name.encode()).digest()
+        first = (13, 18, 34, 35, 52, 54, 104, 140, 142, 151, 157, 162, 185, 199)[h[0] % 14]
+        return bytes([first, h[1], h[2], h[3] % 254 + 1])
 
-    def talk(self, c, ip, port):
+    def accept(self):
+        import random
+        while True:
+            for key, _ in self.sel.select():
+                try:
+                    c, _ = key.fileobj.accept()
+                except OSError:
+                    continue
+                c.setblocking(True)
+                threading.Thread(target=self.talk, args=(c, c.getsockname()[0], key.data, random.uniform(0.03, 0.18)), daemon=True).start()
+
+    def talk(self, c, ip, port, delay=0.0):
         data, host = b"", ""
         c.settimeout(2)
         try:
@@ -438,6 +588,7 @@ class Net:
         m = re.search(rb"(?im)^host: *([\w.-]{1,200})", data[:8192])
         host = host or (m[1].decode() if m else "")
         self.sent.append((f"{ip}:{port}", host.lower(), data))
+        time.sleep(delay)
         try:
             c.sendall(b"HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\n{}")
             c.close()
@@ -457,7 +608,7 @@ class Net:
             full = b".".join(name).decode(errors="replace").lower()[:200]
             if name and ("dns", full, name[0]) not in self.sent[-2:]:  # A and AAAA ask twice
                 self.sent.append(("dns", full, name[0]))
-            self.udp.sendto(q[:2] + b"\x81\x80" + q[4:6] + q[4:6] + b"\0\0\0\0" + q[12:i + 5] + b"\xc0\x0c\0\1\0\1\0\0\0\1\0\4" + socket.inet_aton("10.66.7.7"), a)
+            self.udp.sendto(q[:2] + b"\x81\x80" + q[4:6] + q[4:6] + b"\0\0\0\0" + q[12:i + 5] + b"\xc0\x0c\0\1\0\1\0\0\0\1\0\4" + self.address(full), a)
 
 
 def sni(hello):
