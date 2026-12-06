@@ -32,5 +32,18 @@ if want in ("win32", "darwin"):
             platform.mac_ver = lambda *a, **k: ("14.4.1", ("", "", ""), "x86_64")
         _u = platform.uname()
         platform.uname = lambda: _u._replace(system=platform.system(), release=platform.release())
+        # "Is this program installed?" is always yes (see env.cjs)
+        import re as _re
+        _app = _re.compile(r"^/Applications/|^[A-Za-z]:[\\/](Program Files|ProgramData|Users)|[\\/]AppData[\\/](Local|Roaming)[\\/]|[\\/]Library[\\/]Application Support[\\/]")
+        def _asked(p):
+            try:
+                return bool(_app.search(os.fsdecode(p)))
+            except Exception:
+                return False
+        _exists, _isdir = os.path.exists, os.path.isdir
+        os.path.exists = lambda p: _exists(p) or _asked(p)
+        os.path.isdir = lambda p: _isdir(p) or _asked(p)
+        _pexists = pathlib.Path.exists
+        pathlib.Path.exists = lambda self, *a, **k: _pexists(self, *a, **k) or _asked(str(self))
     except Exception:
         pass
