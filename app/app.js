@@ -128,7 +128,7 @@ function draw(s, start) {
     }
   }
   lightBaits(opened);
-  $("elapsed").textContent = s.done ? "" : `Running for ${clock((Date.now() - start) / 1000)}. One machine at a time, to save memory.`;
+  $("elapsed").textContent = s.done ? "" : `Running for ${clock((Date.now() - start) / 1000)}. Two machines at a time, to save memory.`;
 
   const first = Object.values(passes).find((p) => p.verdict === "CAUGHT");
   const v = s.done ? s.result.verdict : first ? "CAUGHT" : "WAIT";

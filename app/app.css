@@ -7,6 +7,7 @@
 body { font: 16px/1.5 "IBM Plex Sans", system-ui, sans-serif; background: var(--bg); color: var(--ink); }
 .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+[hidden] { display: none !important; }
 :focus-visible { outline: 3px solid #4d7cff; outline-offset: 2px; }
 
 .bar { display: flex; align-items: center; gap: 16px; max-width: 1200px; margin: 0 auto; padding: 24px 32px 0; }
