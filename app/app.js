@@ -12,10 +12,43 @@ const PASSES = [
 ];
 const WORD = { CAUGHT: "Caught.", "NOTHING SEEN": "Nothing seen.", "NOT TESTED": "Not tested." };
 const SAY = {
-  CAUGHT: "This version touched a fake secret. Do not install or open it on your own computer.",
-  "NOTHING SEEN": "No bait was touched, at five different dates. This is not a promise that the code is safe: it may wait for something we cannot give it.",
-  "NOT TESTED": "Part of the project could not be run, so we say nothing about it. Read the notes below.",
+  CAUGHT: "This version did what code you install must never do: it reached for a secret, sent data out, stayed on the computer or spread. Do not install or open it on your own computer.",
+  "NOTHING SEEN": "Nothing bad was seen: today, with long waits cut short, as if on Windows, as if on a Mac, and on dates ahead. This is not a promise that the code is safe: it may wait for something we cannot give it.",
+  "NOT TESTED": "The project, or the part that matters, could not run here, so we say nothing about it. The notes below say why.",
 };
+// The facts of a verdict, as plain sentences. A fact is "kind:detail", for
+// example sent-data-to:webhook.site. Unknown kinds are shown as they are.
+const RAN = {
+  powershell: "ran a hidden PowerShell command that fetches code (Windows)", pwsh: "ran a hidden PowerShell command that fetches code (Windows)",
+  cmd: "ran a hidden Windows command that fetches code", reg: "set itself to start with Windows", schtasks: "scheduled itself to run again (Windows)",
+  certutil: "downloaded or decoded a program with certutil (Windows)", bitsadmin: "downloaded a program in the background (Windows)",
+  mshta: "ran a script through mshta (Windows)", regsvr32: "loaded code from the internet through regsvr32 (Windows)", rundll32: "ran code through rundll32 (Windows)",
+  wmic: "started a hidden process through wmic (Windows)", osascript: "showed a fake password window (Mac)", security: "read passwords from the keychain (Mac)",
+  launchctl: "set itself to start with the Mac", xattr: "removed the quarantine of a downloaded file (Mac)", spctl: "tried to turn off Mac app checks",
+  csrutil: "tried to turn off Mac system protection", dscl: "checked the Mac login password",
+};
+const SAID = {
+  read: (d) => `opened ${d}, a fake secret`,
+  changed: (d) => `changed ${d}, so it comes back later`,
+  spread: () => "slipped a copy of itself into another project's commit",
+  registry: (d) => `swapped the package registry for an unknown one: ${d}`,
+  "leaked:machine-name": (d) => `sent the computer's name to ${d}`,
+  "sent-to": (d) => `called ${d}, a service made to collect what scripts send`,
+  "sent-data-to": (d) => `sent data to ${d} while installing or loading`,
+  sabotage: (d) => (d === "disk-filled" ? "tried to fill the disk so the test would fail" : "started thousands of processes so the test would fail"),
+  ran: (d) => RAN[d] || `ran ${d}`,
+  "tests-sent-to": (d) => `its tests sent data to ${d} (told, not judged: tests may call their own service)`,
+  sent: () => "sent a fake secret out",
+};
+function plainFacts(facts) {
+  if (!facts || facts === "none") return [];
+  return facts.split(",").filter(Boolean).map((f) => {
+    const kind = f.startsWith("leaked:machine-name:") ? "leaked:machine-name" : f.split(":")[0];
+    const detail = f.slice(kind.length + 1);
+    return SAID[kind] ? SAID[kind](detail) : f;
+  });
+}
+
 const STATE = { CAUGHT: ["caught", "caught"], "NOTHING SEEN": ["nothing", "nothing seen"], "NOT TESTED": ["not", "not tested"] };
 
 async function api(path, body) {
@@ -112,7 +145,8 @@ function finish(s) {
   $("go").textContent = "Test it";
   if (r.tree) {
     $("facts").hidden = false;
-    $("facts").textContent = r.verdict === "CAUGHT" ? `${r.facts}\ncode ${r.tree}` : `code ${r.tree}`;
+    const said = plainFacts(r.facts);
+    $("facts").textContent = said.length ? `${said.map((x) => "• " + x).join("\n")}\n\n${r.facts}\ncode ${r.tree}` : `code ${r.tree}`;
   }
   const node = Object.values(r.passes || {}).map((p) => p.node).find(Boolean);
   const b = r.before;

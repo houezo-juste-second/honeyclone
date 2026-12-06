@@ -102,11 +102,21 @@
     <section id="how" class="block">
       <h2>How it works</h2>
       <ol class="steps">
-        <li><b>A sealed machine.</b> The Honeyclone app opens the unknown repo in a throwaway machine with no network card, full of invented keys, wallets and browser logins. It installs, starts and tests the project at five different dates.</li>
-        <li><b>Three witnesses.</b> If the code touches a bait, the app gives a fingerprint and the facts. Witnesses of a circle test the same version on their own computers and lock their answers, sealed.</li>
+        <li><b>A sealed machine.</b> The Honeyclone app opens the unknown repo in a throwaway machine with no network card. Inside lives a made-up person, drawn again for every test: a name, a laptop, invented keys, wallets and browser logins. The project is installed, loaded, started and tested: today, with long waits cut short, as if on Windows, as if on a Mac, and on dates ahead drawn at random.</li>
+        <li><b>Three witnesses.</b> If the code does something code must never do, the app gives a fingerprint and the facts. Witnesses of a circle test the same version on their own computers and lock their answers, sealed.</li>
         <li><b>A public alert.</b> When three sealed answers match, the alert is written on Gno. Anyone can read it, other realms can refuse that code, and a wrong alert can be challenged before three arbiters.</li>
       </ol>
-      <p class="body note">The app runs on your computer only; the code it tests never runs outside the machine. Nothing on this page ever means “safe”.</p>
+      <h3 class="watchhead">What the machine catches</h3>
+      <ul class="watch">
+        <li><b>Data leaving.</b> Installing or loading a package never needs to send data anywhere but a package registry. Any upload is caught, even encrypted, even to a service nobody has listed yet, even hidden in a DNS name.</li>
+        <li><b>Secrets opened.</b> SSH keys, cloud and package tokens, wallets, browser passwords: on Linux, Windows and Mac paths.</li>
+        <li><b>Who you are.</b> The computer's name is bait too: most real npm malware first steals who and where it runs.</li>
+        <li><b>Staying behind.</b> Git hooks for every repo, shell start files, an npm that was swapped, a start-up entry.</li>
+        <li><b>Spreading.</b> A copy slipped into the commits of your other projects, as worms do.</li>
+        <li><b>Attacks kept for one system.</b> Hidden PowerShell, start with Windows, a fake Mac password window, the keychain read.</li>
+        <li><b>Tricks against the test.</b> A swapped package registry, thousands of processes, a full disk: each one is a fact, not a way out.</li>
+      </ul>
+      <p class="body note">The app runs on your computer only; the code it tests never runs outside the machine. When part of a project cannot run there, a Windows program for example, the app says “not tested” and why. Nothing on this page ever means “safe”.</p>
     </section>
   </main>
 

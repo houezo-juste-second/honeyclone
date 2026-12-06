@@ -104,6 +104,11 @@ h3 { font: 700 20px/1.2 "Familjen Grotesk", sans-serif; }
 .steps li::before { content: counter(s); display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--amber); color: var(--ink); font: 700 16px "Familjen Grotesk", sans-serif; margin-bottom: 12px; }
 .steps b { display: block; color: var(--ink); font-size: 17px; margin-bottom: 4px; }
 .note { margin-top: 20px; }
+.watchhead { font: 700 20px "Familjen Grotesk", sans-serif; margin-top: 36px; }
+.watch { list-style: none; display: grid; grid-template-columns: repeat(2, 1fr); column-gap: 40px; margin-top: 12px; }
+.watch li { padding: 14px 0 14px 18px; border-top: 1px solid var(--line); color: #3d4c60; position: relative; max-width: 62ch; }
+.watch li::before { content: ""; position: absolute; left: 0; top: 22px; width: 8px; height: 8px; border-radius: 2px; background: var(--amber); }
+.watch b { color: var(--ink); }
 
 .foot { max-width: 1200px; margin: 0 auto; padding: 24px 32px 40px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; color: var(--slate); font-size: 14px; border-top: 1px solid var(--line); }
 
@@ -111,6 +116,7 @@ h3 { font: 700 20px/1.2 "Familjen Grotesk", sans-serif; }
   nav { display: none; }
   .ask, .two, .desk { grid-template-columns: 1fr; gap: 28px; }
   .steps { grid-template-columns: 1fr; }
+  .watch { grid-template-columns: 1fr; }
   .row { grid-template-columns: 1fr auto; }
   .row > :nth-child(n+3) { grid-column: 1 / -1; }
   .row.th { display: none; }

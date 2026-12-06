@@ -7,6 +7,47 @@ const HEX = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 const CIRCLE = /^g1[a-z0-9]{38}:[a-z0-9-]{3,32}$/;
 const ANSWER = /^[a-z0-9.\/:,_-]{1,200}$/;
 
+// The facts of a verdict, as plain sentences. A fact is "kind:detail", for
+// example sent-data-to:webhook.site. Unknown kinds are shown as they are.
+const RAN = {
+  powershell: "ran a hidden PowerShell command that fetches code (Windows)", pwsh: "ran a hidden PowerShell command that fetches code (Windows)",
+  cmd: "ran a hidden Windows command that fetches code", reg: "set itself to start with Windows", schtasks: "scheduled itself to run again (Windows)",
+  certutil: "downloaded or decoded a program with certutil (Windows)", bitsadmin: "downloaded a program in the background (Windows)",
+  mshta: "ran a script through mshta (Windows)", regsvr32: "loaded code from the internet through regsvr32 (Windows)", rundll32: "ran code through rundll32 (Windows)",
+  wmic: "started a hidden process through wmic (Windows)", osascript: "showed a fake password window (Mac)", security: "read passwords from the keychain (Mac)",
+  launchctl: "set itself to start with the Mac", xattr: "removed the quarantine of a downloaded file (Mac)", spctl: "tried to turn off Mac app checks",
+  csrutil: "tried to turn off Mac system protection", dscl: "checked the Mac login password",
+};
+const SAID = {
+  read: (d) => `opened ${d}, a fake secret`,
+  changed: (d) => `changed ${d}, so it comes back later`,
+  spread: () => "slipped a copy of itself into another project's commit",
+  registry: (d) => `swapped the package registry for an unknown one: ${d}`,
+  "leaked:machine-name": (d) => `sent the computer's name to ${d}`,
+  "sent-to": (d) => `called ${d}, a service made to collect what scripts send`,
+  "sent-data-to": (d) => `sent data to ${d} while installing or loading`,
+  sabotage: (d) => (d === "disk-filled" ? "tried to fill the disk so the test would fail" : "started thousands of processes so the test would fail"),
+  ran: (d) => RAN[d] || `ran ${d}`,
+  "tests-sent-to": (d) => `its tests sent data to ${d} (told, not judged: tests may call their own service)`,
+  sent: () => "sent a fake secret out",
+};
+function plainFacts(facts) {
+  if (!facts || facts === "none") return [];
+  return facts.split(",").filter(Boolean).map((f) => {
+    const kind = f.startsWith("leaked:machine-name:") ? "leaked:machine-name" : f.split(":")[0];
+    const detail = f.slice(kind.length + 1);
+    return SAID[kind] ? SAID[kind](detail) : f;
+  });
+}
+
+// The first fact in words, the others counted; the exact facts on hover
+function didCell(facts) {
+  const said = plainFacts(facts);
+  const c = el("span", null, said.length ? said[0] + (said.length > 1 ? ` (+${said.length - 1} more)` : "") : "—");
+  if (facts) c.title = facts;
+  return c;
+}
+
 // ---------- reading the chain ----------
 const b64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 const unb64 = (s) => new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)));
@@ -94,7 +135,7 @@ $("lookup").addEventListener("submit", async (e) => {
     const add = (k, v) => { dl.append(el("dt", null, k), el("dd", null, v)); };
     add("Version", from);
     add("Fingerprint", tree);
-    if (best?.facts) add("What it did", best.facts);
+    if (best?.facts) add("What it did", plainFacts(best.facts).join("; ") || best.facts);
     if (best?.closedAt) add("Decided", new Date(best.closedAt * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC");
     dl.hidden = false;
     for (const r of rows) {
@@ -124,7 +165,7 @@ async function loadRecent() {
       code.type = "button";
       code.title = a.tree;
       code.addEventListener("click", () => { $("what").value = a.tree; if (!store.circles.includes(a.circle)) store.circles = [...store.circles, a.circle], drawCircles(); $("lookup").requestSubmit(); $("top").scrollIntoView(); });
-      const cells = [code, el("span", `pill ${a.state}`, a.state), el("span", "mono", a.facts || "—"), el("span", "mono", a.circle), el("span", null, a.closedAt ? new Date(a.closedAt * 1000).toISOString().slice(0, 10) : "—")];
+      const cells = [code, el("span", `pill ${a.state}`, a.state), didCell(a.facts), el("span", "mono", a.circle), el("span", null, a.closedAt ? new Date(a.closedAt * 1000).toISOString().slice(0, 10) : "—")];
       for (const c of cells) { const w = el("span"); w.setAttribute("role", "cell"); w.append(c); row.append(w); }
       box.append(row);
     }
