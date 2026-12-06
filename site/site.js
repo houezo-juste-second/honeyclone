@@ -27,7 +27,7 @@ const SAID = {
   "sent-to": (d) => `called ${d}, a service made to collect what scripts send`,
   "sent-data-to": (d) => `sent data to ${d} while installing or loading`,
   sabotage: (d) => (d === "disk-filled" ? "tried to fill the disk so the test would fail" : "started thousands of processes so the test would fail"),
-  ran: (d) => RAN[d] || `ran ${d}`,
+  ran: (d) => RAN[d.replace(/\.exe$/i, "")] || `ran ${d}`,
   "tests-sent-to": (d) => `its tests sent data to ${d} (told, not judged: tests may call their own service)`,
   sent: () => "sent a fake secret out",
 };

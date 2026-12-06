@@ -1,0 +1,16 @@
+name: Test a repo
+description: Honeyclone tests a public repo in its sealed machine and answers here in a few minutes.
+title: "Test: "
+labels: ["test-a-repo"]
+body:
+  - type: input
+    id: source
+    attributes:
+      label: Public git link
+      description: A GitHub, GitLab or Codeberg repo, for example https://github.com/name/project. The code runs only inside a throwaway machine with no network card, on GitHub's servers.
+      placeholder: https://github.com/name/project
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: The answer is Caught, Nothing seen or Not tested. There is never a "safe".

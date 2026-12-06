@@ -1,0 +1,79 @@
+# Anyone can open a "Test a repo" issue: Honeyclone builds its sealed machine
+# on a GitHub runner (which has KVM), tests the repo, and answers in the issue.
+# The link from the issue is only read through an environment variable and
+# checked against a strict pattern: it never becomes part of a command.
+name: Test a repo
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: test-a-repo   # one test at a time: the queue is the issue list
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: contains(github.event.issue.labels.*.name, 'test-a-repo')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ISSUE: ${{ github.event.issue.number }}
+      BODY: ${{ github.event.issue.body }}
+    steps:
+      - name: Read the link
+        id: link
+        run: |
+          src=$(printf '%s\n' "$BODY" | grep -oE 'https://(github\.com|gitlab\.com|codeberg\.org)/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+' | head -1)
+          if [ -z "$src" ]; then
+            gh issue comment "$ISSUE" -R "$GITHUB_REPOSITORY" --body "No public GitHub, GitLab or Codeberg link found. Open a new issue with a link like https://github.com/name/project."
+            gh issue close "$ISSUE" -R "$GITHUB_REPOSITORY"
+            exit 1
+          fi
+          echo "source=$src" >> "$GITHUB_OUTPUT"
+          gh issue comment "$ISSUE" -R "$GITHUB_REPOSITORY" --body "Testing \`$src\` in the sealed machine. The answer comes here in a few minutes."
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: echo "HC_NODE20=$(command -v node)" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: echo "HC_NODE22=$(command -v node)" >> "$GITHUB_ENV"
+
+      - name: Machine tools
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 squashfs-tools file
+          test -w /dev/kvm && echo "KVM ready" || echo "::warning::no KVM: the test will be much slower"
+
+      - name: Build the sealed machine
+        run: HC_KERNEL=tools/ci/kernel python3 vm.py build
+
+      - name: Test
+        env:
+          SOURCE: ${{ steps.link.outputs.source }}
+          BR_MACHINES: "2"
+        run: |
+          set +e
+          python3 honeyclone.py --summary=answer.md "$SOURCE"
+          code=$?
+          [ -s answer.md ] || echo "The test could not finish. The run log says why: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > answer.md
+          cat answer.md >> "$GITHUB_STEP_SUMMARY"
+          printf '\n\n<sub>Honeyclone, run %s. Nothing ran outside the sealed machine.</sub>\n' "$GITHUB_RUN_ID" >> answer.md
+          gh issue comment "$ISSUE" -R "$GITHUB_REPOSITORY" --body-file answer.md
+          gh issue close "$ISSUE" -R "$GITHUB_REPOSITORY"
+          [ $code -eq 0 ] || [ $code -eq 2 ]
+
+      - name: Say it failed
+        if: failure()
+        run: |
+          gh issue comment "$ISSUE" -R "$GITHUB_REPOSITORY" --body "The test could not finish. Log: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" || true

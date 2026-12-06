@@ -8,9 +8,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # HC_IMAGE: a second image for trials while a long run uses the first
 DISK = os.environ.get("HC_IMAGE") or os.path.expanduser("~/baitroom-vm/root.sq")
 KERNEL = os.path.expanduser("~/baitroom-vm/kernel")
-WSL_KERNEL = "/mnt/c/Program Files/WSL/tools/kernel"
+# The kernel the machine boots: WSL's own on Windows; elsewhere (GitHub Actions)
+# the same file, carried in tools/ci/kernel
+WSL_KERNEL = os.environ.get("HC_KERNEL") or "/mnt/c/Program Files/WSL/tools/kernel"
 MAX_REPORT = 1 << 20
-NODES = {20: "~/.nvm/versions/node/v20.20.2/bin/node", 22: "~/tools/node-v22.23.5-linux-x64/bin/node"}
+NODES = {20: os.environ.get("HC_NODE20") or "~/.nvm/versions/node/v20.20.2/bin/node",
+         22: os.environ.get("HC_NODE22") or "~/tools/node-v22.23.5-linux-x64/bin/node"}
 
 
 def build():
