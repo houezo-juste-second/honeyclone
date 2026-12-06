@@ -6,7 +6,7 @@ rm -rf ~/brr && cp -r $SRC ~/brr && cd ~/brr && export PATH=/usr/sbin:/usr/bin:/
 echo "#### fixcheck $(date +%H:%M): rebuild"
 python3 vm.py build || exit 1
 echo "#### escape trial"
-python3 -u vm_trial.py 2>&1 | grep -E "^(  |!!)|outside"
+python3 -u vm_trial.py 2>&1 | tee ~/hc-samples/escape.txt | grep -E "!!|outside machine"; echo "escape lines: $(grep -c sent= ~/hc-samples/escape.txt), with ESCAPED: $(grep -c "!! " ~/hc-samples/escape.txt)"
 echo "#### normal"
 python3 -u full_trial.py normal 2>&1 | grep -E "^(  |!!)"
 echo "#### traps (hooks, uploads, sabotage)"
