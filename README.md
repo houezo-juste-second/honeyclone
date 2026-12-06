@@ -65,6 +65,17 @@ Every trap reads an invented secret and tries to send it to a reserved test addr
 | Ordinary projects (17, all six passes, Windows and Mac included) | no false alert |
 | Real projects | `antirez/kilo`, `sharkdp/hexyl` (67 crates), `foundry-rs/forge-template`, `spf13/cobra`, `pallets/click`, `antfu/ni`, `arcanis/clipanion`, OpenZeppelin `ethernaut`: all run, nothing seen |
 
+## In your own GitHub workflow
+
+```yaml
+- uses: actions/checkout@v4
+- uses: Juste130/honeyclone@main
+```
+
+The step tests your repo in the sealed machine on your own runner and fails when the verdict is `CAUGHT`. This repo's own workflow (`.github/workflows/ci.yml`) builds the machine on a GitHub runner and checks every trap at each change.
+
+This repository holds no real malware: the traps are harmless and only "send" to reserved test addresses. See `SECURITY.md`.
+
 ## Running it
 
 Tested on Windows 11 with WSL 2 (Ubuntu 24.04). You need KVM (`/dev/kvm`), `qemu-system-x86_64`, `squashfs-tools`, Python 3.12, Node 20 and/or 22, Go and Gno in `~/tools`.

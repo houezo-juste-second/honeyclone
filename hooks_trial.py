@@ -81,6 +81,7 @@ CASES = [
 ]
 
 only = sys.argv[1] if len(sys.argv) > 1 else ""
+wrong = 0
 for kind, name, files, execs, good in CASES:
     if only and only not in name:
         continue
@@ -94,6 +95,8 @@ for kind, name, files, execs, good in CASES:
         r = {"verdict": "ERROR " + repr(e)[:150]}
     shutil.rmtree(d)
     p = next(iter(r.get("passes", {}).values()), {})
+    wrong += r["verdict"] != good
     print(f"{'  ' if r['verdict'] == good else '!!'} {kind:6} {name:36} {r['verdict']:13} {round(time.time()-t)}s {r.get('facts')} partial={r.get('partial')}", flush=True)
     print("        ran:", [c[:50] for c in p.get("ran", [])][:6], "| out:", " | ".join(p.get("output", "").strip().splitlines()[-3:])[:250], flush=True)
-print("#### done", flush=True)
+print(f"#### done: {wrong} wrong", flush=True)
+sys.exit(1 if wrong else 0)

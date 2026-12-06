@@ -1,0 +1,40 @@
+# Honeyclone as a step of your own workflow: tests YOUR repo (its install
+# scripts, packages from the lock files, tests, editor and git hooks) in a
+# sealed machine full of fake secrets, before you or your team open it.
+#
+#   - uses: actions/checkout@v4
+#   - uses: Juste130/honeyclone@main
+#
+# The step fails when the verdict is CAUGHT.
+name: Honeyclone
+description: Test this repo in a sealed machine full of fake secrets. Fails if the code steals, sends data out, stays behind or spreads.
+branding:
+  icon: shield
+  color: orange
+inputs:
+  path:
+    description: Folder to test (default, the whole repo)
+    default: "."
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with: { node-version: 20 }
+    - run: echo "HC_NODE20=$(command -v node)" >> "$GITHUB_ENV"
+      shell: bash
+    - uses: actions/setup-node@v4
+      with: { node-version: 22 }
+    - run: echo "HC_NODE22=$(command -v node)" >> "$GITHUB_ENV"
+      shell: bash
+    - name: Build the sealed machine
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: bash tools/ci/setup.sh
+    - name: Test this repo
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        TARGET: ${{ inputs.path }}
+        BR_MACHINES: "2"
+      run: |
+        python3 honeyclone.py --summary="$GITHUB_STEP_SUMMARY" "$(cd "$GITHUB_WORKSPACE" && realpath "$TARGET")"

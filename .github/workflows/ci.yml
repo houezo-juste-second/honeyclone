@@ -1,0 +1,44 @@
+# Tests Honeyclone itself on a GitHub runner: builds the sealed machine, then
+# runs every harmless trap (each must be caught) and the ordinary cases (none
+# may be accused). The traps only "send" to reserved test addresses.
+name: Traps
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  traps:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: echo "HC_NODE20=$(command -v node)" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: echo "HC_NODE22=$(command -v node)" >> "$GITHUB_ENV"
+      - name: Build the sealed machine
+        run: bash tools/ci/setup.sh
+      - name: Traps and ordinary cases
+        env: { BR_MACHINES: "2" }
+        run: |
+          set -o pipefail
+          PYTHONPATH=. python3 -u hooks_trial.py | tee traps.txt
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Traps"
+            echo
+            echo "Every TRAP must be CAUGHT, every NORMAL must be NOTHING SEEN. A line starting with !! is wrong."
+            echo
+            echo '```'
+            grep -E "^(  |!!) (TRAP|NORMAL)|^#### done" traps.txt | cut -c1-140 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
