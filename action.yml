@@ -3,7 +3,7 @@
 # sealed machine full of fake secrets, before you or your team open it.
 #
 #   - uses: actions/checkout@v4
-#   - uses: Juste130/honeyclone@main
+#   - uses: houezo-juste-second/honeyclone@main
 #
 # The step fails when the verdict is CAUGHT.
 name: Honeyclone

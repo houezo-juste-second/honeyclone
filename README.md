@@ -69,7 +69,7 @@ Every trap reads an invented secret and tries to send it to a reserved test addr
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: Juste130/honeyclone@main
+- uses: houezo-juste-second/honeyclone@main
 ```
 
 The step tests your repo in the sealed machine on your own runner and fails when the verdict is `CAUGHT`. This repo's own workflow (`.github/workflows/ci.yml`) builds the machine on a GitHub runner and checks every trap at each change.
