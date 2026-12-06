@@ -6,7 +6,7 @@ only make Honeyclone see that it needs Go, Bun or Deno. Everything is
 downloaded on this computer, kept in a cache, and given to the machine,
 which still has no network.
 """
-import hashlib, io, json, os, re, shutil, tarfile, time, zipfile
+import hashlib, io, json, os, re, shutil, tarfile, time, urllib.error, urllib.parse, urllib.request, zipfile
 
 CACHE = os.path.expanduser("~/.baitroom-cache/tools")
 HAVE_GO = (1, 27, 4)  # the Go inside the machine (vm.py)
@@ -91,11 +91,40 @@ def _deno(version, get):
 
 
 SOURCES = {"go": _go, "bun": _bun, "deno": _deno}
+# Official sources send downloads on to their file hosts: only these are followed.
+FILE_HOSTS = ("go.dev", "dl.google.com", "github.com", "api.github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")
 
 
-def bring(tools, out, get):
-    """Puts each tool under out/tools/ (go/ and bin/). get(url, most) -> bytes.
-    Returns (notes, missing)."""
+class _Follow(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        host = urllib.parse.urlsplit(newurl).hostname or ""
+        if urllib.parse.urlsplit(newurl).scheme != "https" or host not in FILE_HOSTS:
+            raise ValueError("a download was sent to an unknown host: " + host)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_WEB = urllib.request.build_opener(_Follow)
+
+
+def get(url, most):
+    for n in range(3):
+        try:
+            parts, size = [], 0
+            with _WEB.open(urllib.request.Request(url, headers={"User-Agent": "honeyclone"}), timeout=60) as r:
+                while chunk := r.read(1 << 20):
+                    size += len(chunk)
+                    if size > most:
+                        raise ValueError("file too big")
+                    parts.append(chunk)
+            return b"".join(parts)
+        except (OSError, urllib.error.URLError) as e:
+            if n == 2:
+                raise
+            time.sleep(3)
+
+
+def bring(tools, out, _unused=None):
+    """Puts each tool under out/tools/ (go/ and bin/). Returns (notes, missing)."""
     notes, missing = [], []
     for tool, version in sorted(tools.items()):
         try:

@@ -314,7 +314,7 @@ def main():
     # every program trusts the machine's own authority: HTTPS is read by the fake internet
     ca = "/etc/ssl/certs/ca-certificates.crt"
     env |= {"SSL_CERT_FILE": ca, "NODE_EXTRA_CA_CERTS": ca, "REQUESTS_CA_BUNDLE": ca, "CURL_CA_BUNDLE": ca, "GIT_SSL_CAINFO": ca}
-    env |= {"FOUNDRY_OFFLINE": "true", "CARGO_NET_OFFLINE": "true", "CARGO_TARGET_DIR": root + "/.cargo-target"}
+    env |= {"FOUNDRY_OFFLINE": "true", "CARGO_NET_OFFLINE": "true", "CARGO_TARGET_DIR": root + "/.cargo-target", "DENO_NO_UPDATE_CHECK": "1", "BUN_RUNTIME_TRANSPILER_CACHE_PATH": "0"}
     if os.path.isdir("/run/repo/gomod"):  # the Go modules brought before, checked against go.sum
         env |= {"GOPROXY": "file:///run/repo/gomod", "GOSUMDB": "off"}
     if cmdline.get("room.skip") == "1":

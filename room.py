@@ -232,6 +232,16 @@ def commands(repo, npm_roots=None, py_roots=None):
             if name == "Makefile":
                 found = [d for d in found if not os.path.isfile(os.path.join(d, "configure"))]
         out += [(d, c) for d in found[:most]]
+    # Deno: its tasks, as "deno task <name>" (Deno itself is brought, see toolbox.py)
+    for d in subs[:20]:
+        for f in ("deno.json", "deno.jsonc"):
+            try:
+                tasks = json.loads(re.sub(r"(?m)^\s*//.*$", "", open(os.path.join(d, f), encoding="utf-8", errors="replace").read())).get("tasks") or {}
+            except (OSError, ValueError, AttributeError):
+                continue
+            names = [t for t in ("test", "check", "build", "dev", "start") if t in tasks] if isinstance(tasks, dict) else []
+            out += [(d, f"deno task {t}") for t in names[:3]] or [(d, "deno test")]
+            break
     # Python tests, with the packages brought before (see pyfetch.py)
     site = os.path.dirname(repo) + "/.local/lib/python3.12/site-packages"
     pytest = os.path.isdir(site + "/pytest") or os.path.isdir(site + "/_pytest")
