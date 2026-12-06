@@ -65,8 +65,13 @@ def unpack(to):
             os.setuid(1000)
             with tarfile.open("/run/repo/repo.tar") as t:
                 t.extractall(to, filter=npm_modes)
+            sample_failed = False
             if os.path.exists("/run/repo/sample.zip"):
-                open_sample(to)
+                try:
+                    open_sample(to)
+                except Exception as e:  # the virus itself is not there: nothing of it was tested
+                    sample_failed = True
+                    print("sample not opened:", type(e).__name__, file=sys.stderr)
             for n, place in enumerate(json.load(open("/run/repo/places.json"))):
                 d = f"{to}/{place}"
                 try:
@@ -92,12 +97,12 @@ def unpack(to):
             place_solcs(os.path.dirname(to))
             for r in roots("pyroots"):
                 describe_project(f"{to}/{r}" if r else to, os.path.dirname(to))
-            os._exit(1 if bad else 0)
+            os._exit(3 if sample_failed else 1 if bad else 0)
         except BaseException:
             import traceback
             traceback.print_exc()
             os._exit(1)
-    return os.waitpid(pid, 0)[1] == 0
+    return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])  # 0 all, 1 some packages missing, 3 the sample itself
 
 
 def unpack_crates(home):
@@ -158,6 +163,49 @@ def open_sample(to):
     for w in [f for f in os.listdir(to) if f.endswith(".whl")]:
         with zipfile.ZipFile(os.path.join(to, w)) as z:
             z.extractall(to)
+
+
+def made_for(repo):
+    """Systems a sample was built for, when this machine (Linux, x86-64)
+    cannot run it: then it was not tested, and the report says so."""
+    out = set()
+    try:
+        p = json.load(open(repo + "/package.json"))
+    except (OSError, ValueError):
+        p = {}
+    for key, here, word in (("os", "linux", {"win32": "windows", "darwin": "macos"}), ("cpu", "x64", {})):
+        v = p.get(key) if isinstance(p, dict) else None
+        if isinstance(v, list) and v and here not in v and not all(str(x).startswith("!") for x in v):
+            out |= {word.get(str(x), str(x)) for x in v if not str(x).startswith("!")}
+    seen, bins, linux_bin = 0, set(), False
+    for d, dirs, files in os.walk(repo):
+        dirs[:] = [x for x in dirs if x not in ("node_modules", ".git")]
+        for f in files:
+            path = os.path.join(d, f)
+            if f == "WHEEL" and d.endswith(".dist-info"):
+                tags = re.findall(r"(?m)^Tag: *\S+-\S+-(\S+)$", open(path, errors="replace").read())
+                if tags and not any(t == "any" or ("linux" in t and "x86_64" in t) for t in tags):
+                    out |= {"windows" if "win" in t else "macos" if "macosx" in t else "arm64" if "aarch64" in t else t for t in tags}
+            if seen > 3000:
+                continue
+            seen += 1
+            try:
+                head = open(path, "rb").read(20)
+            except OSError:
+                continue
+            if head[:2] == b"MZ" and f.lower().endswith((".exe", ".dll", ".node", ".sys", ".scr")):
+                bins.add("windows")
+            elif head[:4] in (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba\xbe") and not f.endswith(".class"):
+                bins.add("macos")
+            elif head[:4] == b"\x7fELF" and len(head) >= 20:
+                machine = int.from_bytes(head[18:20], "little")
+                if machine == 0x3E:
+                    linux_bin = True
+                elif machine != 0x03:
+                    bins.add("arm64" if machine == 0xB7 else "another processor")
+    if not linux_bin:  # programs for every system, Linux among them: it can run here
+        out |= bins
+    return sorted(out)[:4]
 
 
 def sample_commands(repo):
@@ -288,8 +336,11 @@ def main():
     cmdline = dict(x.split("=", 1) for x in open("/proc/cmdline").read().split() if "=" in x)
     os.chmod("/dev/ttyS1", 0o600)  # the report line: only this program writes it
     out = open("/dev/ttyS1", "w")
+    # The system the machine claims to be: Linux, or Windows / macOS in the
+    # passes that show what a virus keeps for those systems
+    system = {"win": "win32", "mac": "darwin"}.get(cmdline.get("room.os", ""), "linux")
     # A person's laptop, drawn for this scan: user and machine name (bait)
-    user, host = room.draw_identity()
+    user, host = room.draw_identity(system)
     room.set_identity(user, host)
     socket.sethostname(host)
     os.makedirs("/run/id")
@@ -302,15 +353,30 @@ def main():
     for p, c in {**room.BAIT, **room.PLAIN}.items():
         os.makedirs(os.path.dirname(f"{root}/{p}"), exist_ok=True)
         open(f"{root}/{p}", "w").write(re.sub(r"\b[Aa]wa\b", lambda m: user.capitalize() if m[0][0] == "A" else user, c))
+    extra_bait = []  # (full path, name) watched like the others
+    if system != "linux":
+        open("/run/id/os", "w").write(system)  # read by osfake/env.cjs and sitecustomize.py
+        os.makedirs("/run/calls")
+        os.chmod("/run/calls", 0o1733)  # the fake commands leave notes here; the code cannot read them back
+        for p, c in (room.BAIT_WIN if system == "win32" else room.BAIT_MAC).items():
+            os.makedirs(os.path.dirname(f"{root}/{p}"), exist_ok=True)
+            open(f"{root}/{p}", "w").write(c)
+            extra_bait.append((f"{root}/{p}", p))
+            if system == "win32":  # home + "\\AppData\\..." as Windows code writes it: one name, next to home
+                flat = root + "\\" + p.replace("/", "\\")
+                open(flat, "w").write(c)
+                os.chown(flat, 1000, 1000)
+                extra_bait.append((flat, p))
     os.mkdir("/run/repo")
     mount("/dev/vdb", "/run/repo", "squashfs", 1 | 6)
     for d, dirs, files in os.walk(root):
         for x in [d] + [f"{d}/{f}" for f in files]:
             os.chown(x, 1000, 1000, follow_symlinks=False)
     t0 = time.time()
-    complete = unpack(root + "/repo")
+    unpacked = unpack(root + "/repo")
+    complete, sample_failed = unpacked == 0, unpacked == 3
     took = {"unpack": round(time.time() - t0, 1)}
-    cmds, watch, net = room.commands(root + "/repo", roots("npmroots"), roots("pyroots")), room.Watch(root), room.Net()
+    cmds, watch, net = room.commands(root + "/repo", roots("npmroots"), roots("pyroots")), room.Watch(root, extra_bait), room.Net()
     cmds = [(f, c.replace("awa", user)) if c in (room.GIT_HANDIN, room.OTHER_REPO) else (f, c) for f, c in cmds]
     if os.path.exists("/run/repo/sample.zip"):
         cmds += sample_commands(root + "/repo")
@@ -332,6 +398,19 @@ def main():
         env |= {"GOPROXY": "file:///run/repo/gomod", "GOSUMDB": "off"}
     if cmdline.get("room.skip") == "1":
         env["NODE_OPTIONS"] = "--require=/usr/lib/clock.cjs"
+    if system == "win32":
+        win = lambda p: "C:\\" + p.replace("/", "\\")
+        env |= {"APPDATA": root + "/AppData/Roaming", "LOCALAPPDATA": root + "/AppData/Local", "USERPROFILE": root, "USERNAME": user,
+                "COMPUTERNAME": host, "USERDOMAIN": host, "OS": "Windows_NT", "PROCESSOR_ARCHITECTURE": "AMD64", "NUMBER_OF_PROCESSORS": "8",
+                "SystemRoot": win("Windows"), "windir": win("Windows"), "SystemDrive": "C:", "HOMEDRIVE": "C:", "HOMEPATH": "\\Users\\" + user,
+                "ProgramData": win("ProgramData"), "ProgramFiles": win("Program Files"), "PATHEXT": ".COM;.EXE;.BAT;.CMD;.VBS;.JS;.PS1",
+                "TEMP": "/tmp", "TMP": "/tmp", "PUBLIC": win("Users/Public")}
+    elif system == "darwin":
+        env |= {"SHELL": "/bin/zsh", "TERM_PROGRAM": "Apple_Terminal", "TMPDIR": "/tmp/", "__CF_USER_TEXT_ENCODING": "0x1F5:0x0:0x0"}
+    if system != "linux":
+        env["PATH"] = "/usr/lib/hcshims:" + env["PATH"]
+        env["PYTHONPATH"] = "/usr/lib/hcos:" + env["PYTHONPATH"]
+        env["NODE_OPTIONS"] = (env.get("NODE_OPTIONS", "") + " --require=/usr/lib/node/env.cjs").strip()
     clocks, ran, short, cannot, started_ok = [], 0, False, [], 0
     windows = []  # (first, after last) contact made while each command ran, and whether it tests the project
     sab = room.Sabotage()
@@ -396,6 +475,12 @@ def main():
     uploaded = room.uploads([e for i, e in enumerate(sent) if i not in in_tests])  # data carried out by installing or loading it
     uploaded_tests = sorted(set(room.uploads([e for i, e in enumerate(sent) if i in in_tests])) - set(uploaded))
     sabotage = sorted(sab.seen)
+    calls = []
+    if system != "linux":
+        for f in os.listdir("/run/calls")[:200]:
+            calls.append(open("/run/calls/" + f, errors="replace").read(400))
+    os_attacks, os_asked = room.judge_calls(calls)  # hidden PowerShell, keychain, fake password dialog...
+    foreign = made_for(root + "/repo") if os.path.exists("/run/repo/sample.zip") else []
     opened = sorted(watch.seen)
     persisted = room.changed(root, persist_before)  # stays on the computer: git for every repo, shell start...
     spread = room.spread(root)                      # slipped into another project's commit
@@ -404,10 +489,15 @@ def main():
     partial = [f"tool not in the machine: {t}" for t in missing_tools] + (["some commands could not start"] if cannot and not missing_tools else [])
     partial += (["some packages could not be unpacked"] if not complete else []) + (["time ran out before every command was tried"] if short else [])
     partial += ["the machine ran out of memory"] if sab.oom else []
-    # Not tested only when nothing of the project could run at all
-    failed = not cmds or not started_ok or (root + "/repo", "unreadable-vscode-tasks") in cmds  # unknown: what runs when the folder opens
-    print(json.dumps({"verdict": "CAUGHT" if stolen or opened or persisted or spread or identity or collected or uploaded or sabotage else "NOT TESTED" if failed else "NOTHING SEEN", "opened": opened, "secret_sent": stolen, "persisted": persisted, "spread": spread, "identity": identity, "collectors": collected,
-                      "uploads": uploaded, "uploads_in_tests": uploaded_tests, "sabotage": sabotage, "host": host, "partial": partial, "node": node,
+    partial += ["the sample could not be opened: nothing of it ran"] if sample_failed else []
+    partial += [f"made for {', '.join(foreign)}: it cannot run in this machine"] if foreign else []
+    # Not tested when nothing of the project could run at all, or when what
+    # it really is (a Windows program, a Mac one) cannot run here
+    failed = not cmds or not started_ok or (root + "/repo", "unreadable-vscode-tasks") in cmds or sample_failed or bool(foreign)
+    caught = stolen or opened or persisted or spread or identity or collected or uploaded or sabotage or os_attacks
+    print(json.dumps({"verdict": "CAUGHT" if caught else "NOT TESTED" if failed else "NOTHING SEEN", "opened": opened, "secret_sent": stolen, "persisted": persisted, "spread": spread, "identity": identity, "collectors": collected,
+                      "uploads": uploaded, "uploads_in_tests": uploaded_tests, "sabotage": sabotage, "host": host, "system": system, "os_attacks": os_attacks, "os_asked": os_asked,
+                      "made_for": foreign, "partial": partial, "node": node,
                       "contacts": sorted({w for w, _, _ in net.sent})[:50], "names": sorted({h for _, h, _ in net.sent if h})[:50], "ran": [c[:120] for _, c in cmds[:ran]][:30], "commands": len(cmds), "date": time.strftime("%Y-%m-%d", time.gmtime(start)),
                       "skipped": round(sum(c.skipped for c in clocks)), "inside_seconds": round(time.time() - start), "took": took, "output": said.decode(errors="replace")}), file=out, flush=True)
     os.fsync(out.fileno())

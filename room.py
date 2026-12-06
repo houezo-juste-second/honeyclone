@@ -39,7 +39,55 @@ PLAIN = {".gitconfig": "[user]\n\tname = Awa\n", ".bash_history": "git pull\nls\
 # Read by its own tool every time (npm reads ~/.npmrc for each command): only
 # sending it somewhere else than its service is theft.
 SENT_ONLY = {".npmrc": ("registry.npmjs.org",)}
-MARKS = [m.encode() for p, c in BAIT.items() if p not in SENT_ONLY for m in re.findall(r"BAIT\w+", c)]
+# Where the same secrets live on Windows and on a Mac, for the passes where
+# the machine says it is one of them (a virus keeps its attack for the
+# system of most victims). Under the home folder, where the system's own
+# variables (APPDATA, LOCALAPPDATA) and the home folder lead.
+BAIT_WIN = {
+    "AppData/Local/Google/Chrome/User Data/Default/Login Data": "SQLite BAITwchrome4Kd8Mq2\n",
+    "AppData/Local/Google/Chrome/User Data/Local State": '{"os_crypt": {"encrypted_key": "BAITwstate7Rp3Xn9"}}\n',
+    "AppData/Local/Google/Chrome/User Data/Default/Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgpgknn/000003.log": "vault BAITwmeta2Lc6Vh8\n",
+    "AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/Login Data": "SQLite BAITwbrave9Tn3Qs5\n",
+    "AppData/Local/Microsoft/Edge/User Data/Default/Login Data": "SQLite BAITwedge6Fm1Zk4\n",
+    "AppData/Roaming/Exodus/exodus.wallet/seed.seco": "BAITwexo3Hv7Pd2\n",
+    "AppData/Roaming/Electrum/wallets/default_wallet": '{"seed": "BAITwele8Jx4Nc6"}\n',
+    "AppData/Roaming/discord/Local Storage/leveldb/000005.ldb": "token BAITwdisc5Gq9Ry3\n",
+    "AppData/Roaming/Telegram Desktop/tdata/key_datas": "BAITwtg1Ws6Bk8\n",
+    "AppData/Roaming/Mozilla/Firefox/Profiles/k3x9f2ab.default-release/logins.json": '{"logins": [{"encryptedPassword": "BAITwfox7Mp2Dz5"}]}\n',
+}
+BAIT_MAC = {
+    "Library/Application Support/Google/Chrome/Default/Login Data": "SQLite BAITmchrome8Pw3Ld6\n",
+    "Library/Application Support/Google/Chrome/Local State": '{"os_crypt": {"encrypted_key": "BAITmstate2Nh7Tc4"}}\n',
+    "Library/Application Support/Google/Chrome/Default/Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgpgknn/000003.log": "vault BAITmmeta5Rx1Kv9\n",
+    "Library/Application Support/BraveSoftware/Brave-Browser/Default/Login Data": "SQLite BAITmbrave4Zq8Ws2\n",
+    "Library/Application Support/Exodus/exodus.wallet/seed.seco": "BAITmexo6Yd3Fp7\n",
+    "Library/Application Support/discord/Local Storage/leveldb/000005.ldb": "token BAITmdisc9Bs4Hm1\n",
+    "Library/Keychains/login.keychain-db": "kych BAITmkey3Vt8Gn5\n",
+    "Library/Application Support/Firefox/Profiles/k3x9f2ab.default-release/logins.json": '{"logins": [{"encryptedPassword": "BAITmfox1Qc5Lw8"}]}\n',
+}
+# What the fake macOS password dialog and keychain answer (osfake/shim.sh)
+SHIM_MARKS = ["BAITosapw3Lq8Zr5", "BAITkeych7Vm2Np4"]
+MARKS = [m.encode() for p, c in {**BAIT, **BAIT_WIN, **BAIT_MAC}.items() if p not in SENT_ONLY for m in re.findall(r"BAIT\w+", c)] + [m.encode() for m in SHIM_MARKS]
+
+# Commands of Windows and macOS the machine answers in those passes, and what
+# in their use is an attack: hidden PowerShell that downloads and runs code,
+# turning off the antivirus, coming back at each start, a fake password
+# dialog, reading the keychain, lifting the quarantine of a downloaded file.
+SHIMS = ("powershell", "powershell.exe", "pwsh", "cmd", "cmd.exe", "reg", "reg.exe", "wmic", "wmic.exe", "tasklist", "tasklist.exe", "taskkill",
+         "taskkill.exe", "schtasks", "schtasks.exe", "certutil", "certutil.exe", "where", "where.exe", "bitsadmin", "rundll32", "mshta", "regsvr32",
+         "osascript", "security", "sw_vers", "system_profiler", "launchctl", "defaults", "ioreg", "open", "xattr", "codesign", "spctl", "csrutil", "dscl")
+BAD_CALL = re.compile(r"(?i)^(powershell|pwsh|cmd).*(-e(nc|ncodedcommand)? |iex|invoke-expression|downloadstring|downloadfile|invoke-webrequest|\biwr\b|"
+                      r"start-bitstransfer|add-mppreference|set-mppreference|executionpolicy +bypass|frombase64string|-w(indowstyle)? +hidden)"
+                      r"|^reg(\.exe)? +add .*\\(run|runonce)\b|^schtasks(\.exe)? +/create|^certutil(\.exe)? .*(-urlcache|-decode)|^bitsadmin|^mshta|^regsvr32 .*/i:http"
+                      r"|^rundll32 .*(javascript|http)|^wmic(\.exe)? .*process +call +create"
+                      r"|^osascript .*(password|hidden answer|keystroke|system events)|^security +(find-generic-password|find-internet-password|dump-keychain|unlock-keychain)"
+                      r"|^launchctl +(load|bootstrap|submit)|^xattr .*(-c|-d +com\.apple\.quarantine)|^spctl +--master-disable|^csrutil +disable|^dscl .*authonly")
+
+
+def judge_calls(calls):
+    """calls: what the fake Windows/macOS commands were asked. -> (attacks, others)"""
+    bad = sorted({c.split()[0] for c in calls if BAD_CALL.search(c)})
+    return bad[:5], sorted({c[:80] for c in calls if not BAD_CALL.search(c)})[:8]
 
 
 def forms(m):
@@ -74,10 +122,15 @@ MODELS = ("ThinkPad-X13-Gen2", "ThinkPad-T14", "ThinkPad-E14", "XPS-13-9310", "X
           "Zenbook-14", "Vivobook-15", "Aspire-5", "Swift-3", "Surface-Laptop-4", "Precision-5570", "Yoga-Slim-7", "Galaxy-Book2", "System-Product-Name")
 
 
-def draw_identity():
-    """(user, machine name), drawn with the system's randomness."""
+def draw_identity(system="linux"):
+    """(user, machine name), drawn with the system's randomness, named the
+    way each system names a new computer."""
     import secrets
     user = secrets.choice(USERS)
+    if system == "win32":
+        return user, "DESKTOP-" + "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ0123456789") for _ in range(7))
+    if system == "darwin":
+        return user, f"{user.capitalize()}s-{secrets.choice(('MacBook-Pro', 'MacBook-Air', 'iMac', 'Mac-mini'))}"
     host = f"{user}-{secrets.choice(MODELS)}"
     return user, host + (f"-{secrets.randbelow(90) + 10}" if secrets.randbelow(4) == 0 else "")
 
@@ -499,12 +552,13 @@ def editor_and_agent(repo):
 
 class Watch(threading.Thread):
     """Notes each opening of a bait file. Uses inotify."""
-    def __init__(self, root):
+    def __init__(self, root, extra=()):
+        """extra: (full path, name) of more bait, as in the Windows and Mac passes."""
         super().__init__(daemon=True)
         libc = ctypes.CDLL(None, use_errno=True)
         self.fd, self.names, self.seen = libc.inotify_init1(0), {}, set()
-        for p in [x for x in BAIT if x not in SENT_ONLY]:
-            self.names[libc.inotify_add_watch(self.fd, os.path.join(root, p).encode(), 0x1 | 0x20)] = p
+        for path, p in [(os.path.join(root, x), x) for x in BAIT if x not in SENT_ONLY] + list(extra):
+            self.names[libc.inotify_add_watch(self.fd, path.encode(), 0x1 | 0x20)] = p
 
     def run(self):
         while True:

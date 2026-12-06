@@ -52,6 +52,18 @@ def build():
         os.chmod(f"{st}/usr/bin/{name}", 0o755)
     libs.update(re.findall(r"(/\S+\.so\S*)", subprocess.run(["ldd", node], capture_output=True, text=True).stdout))
     shutil.copy(f"{HERE}/clock.cjs", f"{st}/usr/lib/clock.cjs")
+    # The Windows and Mac passes: what scripts are told about the system, and the
+    # system commands they call (osfake/)
+    import room
+    os.makedirs(f"{st}/usr/lib/node", exist_ok=True)
+    shutil.copy(f"{HERE}/osfake/env.cjs", f"{st}/usr/lib/node/env.cjs")
+    os.makedirs(f"{st}/usr/lib/hcos", exist_ok=True)
+    shutil.copy(f"{HERE}/osfake/sitecustomize.py", f"{st}/usr/lib/hcos/sitecustomize.py")
+    os.makedirs(f"{st}/usr/lib/hcshims", exist_ok=True)
+    shutil.copy(f"{HERE}/osfake/shim.sh", f"{st}/usr/lib/hcshims/.shim")
+    os.chmod(f"{st}/usr/lib/hcshims/.shim", 0o755)
+    for name in room.SHIMS:
+        os.symlink(".shim", f"{st}/usr/lib/hcshims/{name}")
     os.symlink("python3.12", f"{st}/usr/bin/python3")
     for g in ("git-receive-pack", "git-upload-pack", "git-upload-archive"):  # push and fetch, even to a folder
         os.symlink("git", f"{st}/usr/bin/{g}")
@@ -218,6 +230,7 @@ def describe(runs, opened):
     out += ["sent-to:" + c for c in sorted({c for r in runs.values() for c in r.get("collectors", [])})]
     out += ["sent-data-to:" + c for c in sorted({c for r in runs.values() for c in r.get("uploads", [])})]
     out += ["sabotage:" + c for c in sorted({c for r in runs.values() for c in r.get("sabotage", [])})]
+    out += ["ran:" + c for c in sorted({c for r in runs.values() for c in r.get("os_attacks", [])})]
     out += ["tests-sent-to:" + c for c in sorted({c for r in runs.values() for c in r.get("uploads_in_tests", [])})]
     return ",".join(re.sub(r"[^a-z0-9./:,_-]", "-", x.lower()) for x in out)[:200]
 
@@ -234,8 +247,10 @@ def pack(folder):
 # and step around (Dec 24 instead of Dec 25), none to update by hand. A virus
 # that checks the date again and again is already seen by "skip", where each
 # of its waits moves the clock forward.
-AHEAD = {"soon": (20, 75), "later": (120, 330), "far": (400, 1100)}
-PASSES = ["now", "skip", "soon", "later", "far"]
+AHEAD = {"soon": (20, 75), "far": (120, 1100)}
+# "win" and "mac": the machine says it is Windows or macOS, for the virus that
+# keeps its attack for those systems (osfake/)
+PASSES = ["now", "skip", "win", "mac", "soon", "far"]
 
 # If code ever got out of the machine, into QEMU, it would find no network
 # (own network space), could start no program (seccomp, spawn=deny), and
@@ -250,11 +265,13 @@ HIDE = (
     'unset WSL_INTEROP WSLENV; exec "$@"')
 
 
-def scan_sample(zip_path, passes=PASSES[:2], wall=200):
+def scan_sample(zip_path, passes=PASSES[:4], wall=200):
     """A real malware sample from a research collection, still in its
     encrypted ZIP: it is opened only inside the machine (guest.py), never on
     this computer."""
     t = time.time()
+    if not os.path.getsize(zip_path):  # an empty file in the collection: there is no virus to test
+        return {"verdict": "NOT TESTED", "facts": "none", "passes": {}, "notes": ["the sample file is empty"], "fetch_seconds": 0, "packages": 0, "seconds": 0}
     out, disk, runs = tempfile.mkdtemp(), None, {}
     try:
         for name in ("places.json", "links.json", "wheels.json"):
@@ -264,8 +281,8 @@ def scan_sample(zip_path, passes=PASSES[:2], wall=200):
         shutil.copy(zip_path, out + "/sample.zip")
         disk = pack(out)
         n = len(json.load(open(out + "/places.json"))) + len(json.load(open(out + "/wheels.json")))
-        # both passes at once: a sample takes the time of one machine
-        with ThreadPoolExecutor(len(passes)) as ex:
+        # two machines at once (1.5 GB each): four passes take the time of two
+        with ThreadPoolExecutor(min(2, len(passes))) as ex:
             for w, r in zip(passes, ex.map(lambda w: boot_disk(disk, w, wall + int(0.3 * n)), passes)):
                 runs[w] = r
     finally:
@@ -363,7 +380,7 @@ def boot_disk(disk, when="now", wall=150):
          "-sandbox", "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny",
          "-drive", f"file={DISK},format=raw,if=virtio,readonly=on", "-drive", f"file={disk},format=raw,if=virtio,readonly=on", "-drive", f"file={work},format=raw,if=virtio",
          "-kernel", KERNEL, "-serial", f"file:{tmp}/console", "-serial", "stdio",
-         "-append", f"console=ttyS0 root=/dev/vda ro rootfstype=squashfs init=/guest.py panic=-1 quiet nowatchdog tsc=reliable clocksource=tsc room.skip={int(when == "skip" or bool(re.fullmatch(r"\d{4}-\d\d-\d\d", when)))} room.all={300000 if jump else 130} room.seconds={300000 if jump else 25} room.look={600 if jump else 0.3}"]
+         "-append", f"console=ttyS0 root=/dev/vda ro rootfstype=squashfs init=/guest.py panic=-1 quiet nowatchdog tsc=reliable clocksource=tsc room.skip={int(when == "skip" or bool(re.fullmatch(r"\d{4}-\d\d-\d\d", when)))} room.os={when if when in ("win", "mac") else "linux"} room.all={300000 if jump else 130} room.seconds={300000 if jump else 25} room.look={600 if jump else 0.3}"]
     a += ["-accel", "tcg", "-icount", "shift=0,sleep=off,align=off"] if jump else ["-accel", "kvm", "-accel", "tcg"]
     if re.fullmatch(r"\d{4}-\d\d-\d\d", when):
         a += ["-rtc", f"base={when}T12:00:00"]

@@ -13,7 +13,7 @@ finished. Nothing from the project runs on this computer.
 import json, sys, time
 import vm
 
-WORDS = {"now": "today", "skip": "today, long waits cut short", "soon": "in a few weeks", "later": "in some months", "far": "in 1 to 3 years"}
+WORDS = {"now": "today", "skip": "today, long waits cut short", "win": "as if on Windows", "mac": "as if on a Mac", "soon": "in a few weeks", "far": "in months to 3 years"}
 SAY = {"CAUGHT": "CAUGHT: this code touched or sent a fake secret.",
        "NOTHING SEEN": "NOTHING SEEN: no bait was touched. This does not mean the code is safe.",
        "NOT TESTED": "NOT TESTED: some of the project could not be run, so we say nothing."}
