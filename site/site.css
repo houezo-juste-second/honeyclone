@@ -109,6 +109,11 @@ h3 { font: 700 20px/1.2 "Familjen Grotesk", sans-serif; }
 .watch li { padding: 14px 0 14px 18px; border-top: 1px solid var(--line); color: #3d4c60; position: relative; max-width: 62ch; }
 .watch li::before { content: ""; position: absolute; left: 0; top: 22px; width: 8px; height: 8px; border-radius: 2px; background: var(--amber); }
 .watch b { color: var(--ink); }
+.proof { width: 100%; max-width: 820px; border-collapse: collapse; margin: 16px 0 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; font-variant-numeric: tabular-nums; }
+.proof th, .proof td { padding: 11px 16px; text-align: right; border-top: 1px solid var(--line); }
+.proof thead th { border-top: 0; font-size: 14px; font-weight: 600; color: var(--slate); }
+.proof th[scope="row"], .proof thead th:first-child { text-align: left; font-weight: 500; color: var(--ink); }
+.proof td b { color: var(--sea); }
 
 .foot { max-width: 1200px; margin: 0 auto; padding: 24px 32px 40px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; color: var(--slate); font-size: 14px; border-top: 1px solid var(--line); }
 
@@ -117,6 +122,7 @@ h3 { font: 700 20px/1.2 "Familjen Grotesk", sans-serif; }
   .ask, .two, .desk { grid-template-columns: 1fr; gap: 28px; }
   .steps { grid-template-columns: 1fr; }
   .watch { grid-template-columns: 1fr; }
+  .proof th, .proof td { padding: 9px 8px; font-size: 14px; }
   .row { grid-template-columns: 1fr auto; }
   .row > :nth-child(n+3) { grid-column: 1 / -1; }
   .row.th { display: none; }

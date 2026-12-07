@@ -116,6 +116,23 @@
         <li><b>Attacks kept for one system.</b> Hidden PowerShell, start with Windows, a fake Mac password window, the keychain read.</li>
         <li><b>Tricks against the test.</b> A swapped package registry, thousands of processes, a full disk: each one is a fact, not a way out.</li>
       </ul>
+      <h3 class="watchhead">Tried on real malware</h3>
+      <p class="body">367 real npm and PyPI packages caught in the wild, from Datadog's public dataset, each run in the sealed machine on one computer.</p>
+      <table class="proof">
+        <thead><tr><th scope="col">Family</th><th scope="col">Tested</th><th scope="col">Caught</th><th scope="col">Nothing seen</th><th scope="col">Not tested</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">npm, made to harm</th><td>163</td><td><b>42</b></td><td>70</td><td>51</td></tr>
+          <tr><th scope="row">PyPI, made to harm</th><td>117</td><td><b>48</b></td><td>66</td><td>3</td></tr>
+          <tr><th scope="row">Real libraries that were hijacked</th><td>87</td><td>0</td><td>85</td><td>2</td></tr>
+        </tbody>
+      </table>
+      <p class="body"><b>90 of the 226 harmful packages that could be judged were caught: 40%.</b> No false alert on 17 ordinary projects, no way out in 74 escape attempts.</p>
+      <ul class="watch">
+        <li><b>Why some are missed.</b> Many wait for orders from the attacker's server, often signed, which a sealed machine cannot give. Others act only on a real wallet key or a real browser profile.</li>
+        <li><b>Why hijacked libraries show nothing.</b> npm and PyPI took the bad versions down; what can be downloaded today is the clean one.</li>
+        <li><b>Why some are not tested.</b> A phishing page hosted on npm, where nothing runs on install, or a payload since taken down, leaving an empty shell.</li>
+        <li><b>Every miss counts.</b> The 40% counts each one against us. A low true number is worth more than a high one nobody can check.</li>
+      </ul>
       <p class="body note">The app runs on your computer only; the code it tests never runs outside the machine. When part of a project cannot run there, a Windows program for example, the app says “not tested” and why. Nothing on this page ever means “safe”.</p>
     </section>
   </main>
