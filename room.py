@@ -151,6 +151,8 @@ set_identity(USER, HOSTNAME)
 
 
 def domain(h):
+    if re.fullmatch(r"[\d.]+|[\da-fA-F:]+", h or ""):  # an IP address stays whole
+        return h
     return ".".join(h.split(".")[-2:])
 
 
