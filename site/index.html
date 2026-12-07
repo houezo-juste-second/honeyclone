@@ -3,51 +3,81 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 56' fill='none' stroke='%230e1a2b' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='14' cy='10' r='5'/%3E%3Cpath d='M14 15v31'/%3E%3Cpath d='M14 30c0-8 8-10 16-10'/%3E%3Cpath d='M40 11l9 5v10l-9 5-9-5V16z' fill='%23ffb020'/%3E%3C/svg%3E">
-  <title>Honeyclone alerts</title>
-  <meta name="description" content="Public alerts about code that tried to steal keys and wallets. Kept on Gno, agreed by three witnesses, erased by nobody.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 56' fill='none' stroke='%2314233a' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='14' cy='10' r='5'/%3E%3Cpath d='M14 15v31'/%3E%3Cpath d='M14 30c0-8 8-10 16-10'/%3E%3Cpath d='M40 11l9 5v10l-9 5-9-5V16z' fill='%23ffb020'/%3E%3C/svg%3E">
+  <title>Honeyclone</title>
+  <meta name="description" content="Open strange code in a sealed machine full of fake secrets first. If it grabs one, three witnesses write it on Gno for good.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;500&display=swap">
   <link rel="stylesheet" href="site.css">
 </head>
 <body>
   <header class="bar">
     <a class="logo" href="#top"><svg aria-hidden="true" viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><circle cx="14" cy="10" r="5"/><path d="M14 15v31"/><path d="M14 30c0-8 8-10 16-10"/><path d="M40 11l9 5v10l-9 5-9-5V16z" fill="#ffb020"/></svg>Honeyclone</a>
     <nav aria-label="Sections">
-      <a href="#recent">Last alerts</a>
-      <a href="#circles">Circles</a>
-      <a href="#desk">Witness desk</a>
-      <a href="#how">How it works</a>
+      <a href="#recent">Alerts</a>
+      <a href="replay.html">Replay a catch</a>
+      <a href="#witness">Witnesses</a>
     </nav>
     <button class="wallet" id="connect" type="button">Connect Adena</button>
   </header>
 
   <main id="top">
-    <section class="ask">
-      <div>
-        <h1>Before you open a repo, ask the chain.</h1>
-        <p class="lead">Each alert names one exact version of code that reached for fake keys and wallets in a sealed machine. Three witnesses saw it apart from each other. Nobody can erase it.</p>
+    <section class="hero">
+      <div class="pitch">
+        <h1>Open strange code here first.</h1>
+        <p class="lead">A sealed machine full of fake secrets runs the repo. If the code grabs one, three witnesses write it on Gno, for good.</p>
         <form id="lookup" autocomplete="off">
-          <label class="sr" for="what">GitHub link or code fingerprint</label>
+          <label for="what">Has anyone caught this code?</label>
           <div class="field">
-            <input id="what" class="mono" placeholder="https://github.com/name/project  or a fingerprint" spellcheck="false">
+            <input id="what" class="mono" placeholder="github.com/name/project or a fingerprint" spellcheck="false">
             <button class="go" id="ask" type="submit">Look up</button>
           </div>
-          <p class="hint">A link to a repo, a branch or a commit, or the 40-character git tree fingerprint that the Honeyclone app prints.</p>
         </form>
+        <div class="answer" id="answer" data-v="idle" aria-live="polite">
+          <p class="word" id="word"></p>
+          <p class="say" id="say"></p>
+          <dl class="facts" id="facts" hidden></dl>
+          <ol class="bycircle" id="bycircle"></ol>
+        </div>
       </div>
-      <div class="answer" id="answer" data-v="idle" aria-live="polite">
-        <p class="word" id="word">Ask about a version.</p>
-        <p class="say" id="say">We look it up in the circles you trust. There is no answer that means safe: only alert, disputed, being tested, or nothing recorded.</p>
-        <dl class="facts" id="facts" hidden></dl>
-        <ol class="bycircle" id="bycircle"></ol>
+
+      <figure class="jar" id="jar" data-v="run">
+        <div class="comb"></div>
+        <figcaption>
+          <span class="verdict" aria-live="polite"></span>
+          <span class="who" id="jarwho"></span>
+        </figcaption>
+        <ol class="log mono"></ol>
+        <a class="more" href="replay.html">Replay other real catches</a>
+      </figure>
+    </section>
+
+    <section class="proof" aria-labelledby="proofh">
+      <div class="proofhead">
+        <h2 id="proofh">90 real viruses caught.</h2>
+        <p>Out of 226 that could be judged, among 367 real npm and PyPI packages. No false alarm. No way out.</p>
       </div>
+      <div class="bars" role="table" aria-label="Results on real malware">
+        <div class="bar3" role="row"><span role="rowheader">npm, made to harm</span><span class="track" role="cell" aria-label="42 caught, 70 nothing seen, 51 not tested"><i class="c" style="--n:42"></i><i class="n" style="--n:70"></i><i class="t" style="--n:51"></i></span><b role="cell">42</b></div>
+        <div class="bar3" role="row"><span role="rowheader">PyPI, made to harm</span><span class="track" role="cell" aria-label="48 caught, 66 nothing seen, 3 not tested"><i class="c" style="--n:48"></i><i class="n" style="--n:66"></i><i class="t" style="--n:3"></i></span><b role="cell">48</b></div>
+        <div class="bar3" role="row"><span role="rowheader">Hijacked libraries</span><span class="track" role="cell" aria-label="0 caught, 85 nothing seen, 2 not tested"><i class="c" style="--n:0"></i><i class="n" style="--n:85"></i><i class="t" style="--n:2"></i></span><b role="cell">0</b></div>
+        <p class="key"><span class="c">Caught</span><span class="n">Nothing seen</span><span class="t">Could not be judged</span></p>
+      </div>
+      <p class="fine">Misses count against us. Most wait for orders from a server that is dead, or for a real wallet. <a href="https://github.com/houezo-juste-second/honeyclone#real-malware-367-samples-run-only-in-the-sealed-machine">How we counted</a></p>
+    </section>
+
+    <section class="how" aria-label="How it works">
+      <ol>
+        <li><b>Sealed machine</b><span>No network card. Fake keys, wallets and logins, new every time.</span></li>
+        <li><b>Three witnesses</b><span>They test the same version on their own and seal their answer.</span></li>
+        <li><b>Kept on Gno</b><span>When three agree, the alert is public. Nobody can erase it.</span></li>
+      </ol>
     </section>
 
     <section id="recent" class="block">
       <div class="head">
         <h2>Last alerts</h2>
-        <p class="sub" id="recentnote">Read from the alerts realm on Gno.</p>
+        <p class="sub" id="recentnote">From the alerts realm on Gno.</p>
       </div>
       <div class="ledger" role="table" aria-label="Last alerts">
         <div class="row th" role="row"><span role="columnheader">Code</span><span role="columnheader">State</span><span role="columnheader">What it did</span><span role="columnheader">Circle</span><span role="columnheader">Decided</span></div>
@@ -55,94 +85,78 @@
       </div>
     </section>
 
-    <section id="circles" class="block two">
-      <div>
+    <section id="witness" class="block">
+      <div class="head">
         <h2>Circles you trust</h2>
-        <p class="body">A circle is a group of witnesses and three arbiters, fixed forever when it is made. There is no list for the whole world, because anyone could fill one with invented accounts. You choose whom to believe; this list stays in your browser.</p>
+        <p class="sub">You choose whose witnesses you believe. Kept in this browser.</p>
+      </div>
+      <div class="circlebox">
         <form id="addcircle" class="inline" autocomplete="off">
           <label class="sr" for="circleid">Circle id</label>
           <input id="circleid" class="mono" placeholder="g1…:circle-name" spellcheck="false">
           <button type="submit" class="ghost">Add circle</button>
         </form>
         <p class="error" id="circleerror" hidden></p>
+        <ul class="circles" id="circlelist"></ul>
       </div>
-      <ul class="circles" id="circlelist"></ul>
-    </section>
 
-    <section id="desk" class="block">
-      <div class="head">
-        <h2>Witness desk</h2>
-        <p class="sub" id="whoami">Connect Adena to lock or open an answer.</p>
-      </div>
-      <div class="desk">
-        <form id="join" class="card" autocomplete="off">
-          <h3>Lock an answer</h3>
-          <p class="body">Test the code yourself with the Honeyclone app, then paste the line it gives under “Copy for witnesses”. Your answer stays sealed until the opening time, so nobody can copy it.</p>
-          <label for="jcircle">Circle</label>
-          <select id="jcircle"></select>
-          <label for="jline">Fingerprint and what you saw</label>
-          <textarea id="jline" class="mono" rows="3" placeholder="7f9c38409dc7… read:.ssh/id_ed25519" spellcheck="false"></textarea>
-          <p class="hint" id="jbond">The bond of the circle is sent with your answer and comes back after the result.</p>
-          <button class="go" type="submit" id="jgo">Lock my answer</button>
-          <p class="error" id="jerror" hidden></p>
-        </form>
-        <div class="card">
-          <h3>Your rounds</h3>
-          <p class="body">Kept in this browser with the secret salt of each answer. Without the salt you cannot open your answer: keep a copy.</p>
-          <ul class="rounds" id="rounds"></ul>
-          <div class="actions">
-            <button type="button" class="ghost" id="backup">Save a copy of my salts</button>
-            <button type="button" class="ghost" id="withdraw" hidden>Withdraw my bonds</button>
+      <details class="desk" id="desk">
+        <summary>I am a witness <span class="sub" id="whoami">Connect Adena to lock or open an answer.</span></summary>
+        <div class="deskgrid">
+          <form id="join" autocomplete="off">
+            <h3>Lock an answer</h3>
+            <label for="jcircle">Circle</label>
+            <select id="jcircle"></select>
+            <label for="jline">The line the app gave you</label>
+            <textarea id="jline" class="mono" rows="3" placeholder="7f9c38409dc7… read:.ssh/id_ed25519" spellcheck="false"></textarea>
+            <p class="hint" id="jbond">The circle's bond goes with it and comes back after the result.</p>
+            <button class="go" type="submit" id="jgo">Lock my answer</button>
+            <p class="error" id="jerror" hidden></p>
+          </form>
+          <div>
+            <h3>Your rounds</h3>
+            <p class="hint">Each answer's secret salt lives in this browser. Keep a copy.</p>
+            <ul class="rounds" id="rounds"></ul>
+            <div class="actions">
+              <button type="button" class="ghost" id="backup">Save my salts</button>
+              <button type="button" class="ghost" id="withdraw" hidden>Withdraw my bonds</button>
+            </div>
+            <p class="error" id="rerror" hidden></p>
           </div>
-          <p class="error" id="rerror" hidden></p>
         </div>
-      </div>
-    </section>
-
-    <section id="how" class="block">
-      <h2>How it works</h2>
-      <ol class="steps">
-        <li><b>A sealed machine.</b> The Honeyclone app opens the unknown repo in a throwaway machine with no network card. Inside lives a made-up person, drawn again for every test: a name, a laptop, invented keys, wallets and browser logins. The project is installed, loaded, started and tested: today, with long waits cut short, as if on Windows, as if on a Mac, and on dates ahead drawn at random.</li>
-        <li><b>Three witnesses.</b> If the code does something code must never do, the app gives a fingerprint and the facts. Witnesses of a circle test the same version on their own computers and lock their answers, sealed.</li>
-        <li><b>A public alert.</b> When three sealed answers match, the alert is written on Gno. Anyone can read it, other realms can refuse that code, and a wrong alert can be challenged before three arbiters.</li>
-      </ol>
-      <h3 class="watchhead">What the machine catches</h3>
-      <ul class="watch">
-        <li><b>Data leaving.</b> Installing or loading a package never needs to send data anywhere but a package registry. Any upload is caught, even encrypted, even to a service nobody has listed yet, even hidden in a DNS name.</li>
-        <li><b>Secrets opened.</b> SSH keys, cloud and package tokens, wallets, browser passwords: on Linux, Windows and Mac paths.</li>
-        <li><b>Who you are.</b> The computer's name is bait too: most real npm malware first steals who and where it runs.</li>
-        <li><b>Staying behind.</b> Git hooks for every repo, shell start files, an npm that was swapped, a start-up entry.</li>
-        <li><b>Spreading.</b> A copy slipped into the commits of your other projects, as worms do.</li>
-        <li><b>Attacks kept for one system.</b> Hidden PowerShell, start with Windows, a fake Mac password window, the keychain read.</li>
-        <li><b>Tricks against the test.</b> A swapped package registry, thousands of processes, a full disk: each one is a fact, not a way out.</li>
-      </ul>
-      <h3 class="watchhead">Tried on real malware</h3>
-      <p class="body">367 real npm and PyPI packages caught in the wild, from Datadog's public dataset, each run in the sealed machine on one computer.</p>
-      <table class="proof">
-        <thead><tr><th scope="col">Family</th><th scope="col">Tested</th><th scope="col">Caught</th><th scope="col">Nothing seen</th><th scope="col">Not tested</th></tr></thead>
-        <tbody>
-          <tr><th scope="row">npm, made to harm</th><td>163</td><td><b>42</b></td><td>70</td><td>51</td></tr>
-          <tr><th scope="row">PyPI, made to harm</th><td>117</td><td><b>48</b></td><td>66</td><td>3</td></tr>
-          <tr><th scope="row">Real libraries that were hijacked</th><td>87</td><td>0</td><td>85</td><td>2</td></tr>
-        </tbody>
-      </table>
-      <p class="body"><b>90 of the 226 harmful packages that could be judged were caught: 40%.</b> No false alert on 17 ordinary projects, no way out in 74 escape attempts.</p>
-      <ul class="watch">
-        <li><b>Why some are missed.</b> Many wait for orders from the attacker's server, often signed, which a sealed machine cannot give. Others act only on a real wallet key or a real browser profile.</li>
-        <li><b>Why hijacked libraries show nothing.</b> npm and PyPI took the bad versions down; what can be downloaded today is the clean one.</li>
-        <li><b>Why some are not tested.</b> A phishing page hosted on npm, where nothing runs on install, or a payload since taken down, leaving an empty shell.</li>
-        <li><b>Every miss counts.</b> The 40% counts each one against us. A low true number is worth more than a high one nobody can check.</li>
-      </ul>
-      <p class="body note">The app runs on your computer only; the code it tests never runs outside the machine. When part of a project cannot run there, a Windows program for example, the app says “not tested” and why. Nothing on this page ever means “safe”.</p>
+      </details>
     </section>
   </main>
 
   <footer class="foot">
-    <span>Honeyclone. Alerts live on Gno; this page only reads them and helps witnesses sign.</span>
+    <span>Honeyclone. Nothing here ever means “safe”.</span>
+    <a href="https://github.com/houezo-juste-second/honeyclone">Source</a>
     <span class="mono" id="net"></span>
   </footer>
 
   <script src="config.js"></script>
+  <script src="cases.js"></script>
+  <script src="comb.js"></script>
   <script src="site.js"></script>
+  <script>
+    // The honeycomb replays real catches, one after the other.
+    (() => {
+      const jar = document.getElementById("jar");
+      const comb = HC_COMB.create(jar);
+      const list = HC_CASES.filter((c) => c.verdict === "CAUGHT");
+      let i = 0;
+      async function next() {
+        const c = list[i++ % list.length];
+        document.getElementById("jarwho").textContent = `${c.name}, a real ${c.eco === "npm" ? "npm" : "PyPI"} package`;
+        await comb.play(c, { pace: 1100 });
+        setTimeout(next, 3200);
+      }
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const c = list[0];
+        document.getElementById("jarwho").textContent = `${c.name}, a real npm package`;
+        comb.show(c);
+      } else next();
+    })();
+  </script>
 </body>
 </html>
