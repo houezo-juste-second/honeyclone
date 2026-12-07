@@ -1,4 +1,4 @@
-# Demo video script (about 3 minutes)
+# Demo video script (about 3 minutes; the hackathon limit wins if shorter)
 
 Record the screen at 1920x1080. Narration in English, slow and plain. Each scene says what is on screen, then the words.
 
@@ -28,7 +28,13 @@ Screen: test a real ordinary project (for example antirez/kilo). NOTHING SEEN.
 
 > An ordinary project compiles and passes its tests. Nothing seen, and no false alert.
 
-## 4. Three witnesses on Gno (1:35 to 2:25)
+## 4. Real malware (1:35 to 2:00)
+
+Screen: the public site, the bars "90 real viruses caught", then the page Replay a catch with git-config-sync: four cells light up (cloud keys, browser logins, wallet seed, tokens).
+
+> We also ran 367 real malicious packages from npm and PyPI, only inside the sealed machine. 90 caught out of the 226 that could be judged. Every miss counts against us, and the page says why most are missed: they wait for orders from a server that is already dead.
+
+## 5. Three witnesses on Gno (2:00 to 2:40)
 
 Screen: the witness desk of the public site, Adena connected. Paste the line from "Copy for witnesses", click Lock my answer, Adena asks to sign.
 
@@ -38,7 +44,7 @@ Screen: open the answers, count them. The alert appears in red in Last alerts.
 
 > When three sealed answers match, the alert is written on Gno. No owner, no admin, nobody can erase it. A wrong alert can be challenged before three arbiters.
 
-## 5. Anyone can check (2:25 to 2:50)
+## 6. Anyone can check (2:40 to 2:55)
 
 Screen: paste the GitHub link in "Ask the chain". The red Alert answer.
 
@@ -46,7 +52,7 @@ Screen: paste the GitHub link in "Ask the chain". The red Alert answer.
 
 Screen: gate realm refusing Submit ("blocked: a circle has an alert about this code").
 
-## 6. End (2:50 to 3:00)
+## 7. End (2:55 to 3:05)
 
 Screen: the site home.
 
@@ -58,3 +64,4 @@ Screen: the site home.
 - Use only harmless trap repos (they send fake secrets to 192.0.2.x, an address that exists nowhere).
 - Close other programs: the machine needs about 2 GB of memory.
 - Do every step once before recording, so the package cache is warm and the test is fast.
+- For scene 4, open `site/replay.html#git-config-sync`; it plays from the machine's own recording, no malware is involved.
