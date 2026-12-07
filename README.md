@@ -67,6 +67,31 @@ Every trap reads an invented secret and tries to send it to a reserved test addr
 | Ordinary projects (17, all six passes, Windows and Mac included) | no false alert |
 | Real projects | `antirez/kilo`, `sharkdp/hexyl` (67 crates), `foundry-rs/forge-template`, `spf13/cobra`, `pallets/click`, `antfu/ni`, `arcanis/clipanion`, OpenZeppelin `ethernaut`: all run, nothing seen |
 
+## Real malware (367 samples, run only in the sealed machine)
+
+The samples come from Datadog's public [malicious software packages dataset](https://github.com/DataDog/malicious-software-packages-dataset): real npm and PyPI packages caught in the wild, one per family of names. They ran on one computer, inside the sealed machine, never on GitHub's runners, and none of them is in this repository.
+
+| Family | Tested | Caught | Nothing seen | Not tested |
+|---|---|---|---|---|
+| npm, made to harm | 163 | **42** | 70 | 51 |
+| PyPI, made to harm | 117 | **48** | 66 | 3 |
+| Real libraries that were hijacked (npm and PyPI) | 87 | 0 | 85 | 2 |
+
+**Of the 226 harmful packages that could be judged, 90 were caught (40%): 38% on npm, 42% on PyPI.** No false alert on the ordinary projects, no escape in 74 escape trials.
+
+What the caught ones did: sent data out while installing or loading (66), sent the computer's name (53), called a service made to collect what scripts send (41), downloaded code and ran it (14), ran a hidden PowerShell or Windows command (6), opened fake secrets such as cloud keys and browser logins.
+
+Why some are `NOT TESTED` (said in each report): a phishing web page hosted on npm, where nothing runs on install (27); a payload npm has since taken down, leaving an empty shell (13); other reasons such as an empty file or a program built for another system.
+
+Why some are `NOTHING SEEN`, as far as we could read them without running them:
+
+- **The attacker's server must answer first.** Many wait for orders, often signed, from a server that is dead now or that a sealed machine cannot reach.
+- **They wait for real data.** Some act only when a function is called with a real wallet key, or when a real browser profile is there.
+- **Harmless demos.** Some "malicious" packages only write a flag file or print a message.
+- **Hijacked libraries.** npm and PyPI took the bad versions down; what can be downloaded today is the clean one, so these cannot be replayed.
+
+Every one of these still counts against us in the 40%.
+
 ## In your own GitHub workflow
 
 ```yaml
@@ -102,7 +127,7 @@ The site is plain files: set the node, chain and realm in `site/config.js`, then
 
 ## Limits, said plainly
 
-- A sealed machine with no network cannot see code that only acts after a server answers.
+- A sealed machine with no network cannot see code that only acts after a server answers. On real malware this is the main reason for a miss (see above): 40% of the harmful packages that could be judged were caught.
 - A project that needs a tool the machine does not have is reported as partly tested, with the tool named.
 - The machine is Linux on x86-64. The Windows and Mac passes fool scripts (JavaScript, Python), not compiled programs: a Windows or Mac program, or one built for ARM, is reported as `NOT TESTED`, with that reason.
 - Two machines run at a time; a big project can take several minutes.
