@@ -144,7 +144,7 @@ h1 { font: 900 clamp(46px, 7.2vw, 104px)/0.9 var(--wide); font-variation-setting
 .row { display: grid; grid-template-columns: 1.1fr .7fr 2fr 1.3fr .9fr; gap: 16px; padding: 13px 20px; border-top: 1px solid var(--line); align-items: center; font-size: 15px; }
 .row.th { border-top: 0; color: var(--slate); font-size: 13px; font-weight: 600; background: var(--mist); }
 .row > span { min-width: 0; }
-.row .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .mono { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row button.code { all: unset; cursor: pointer; font-family: "IBM Plex Mono", monospace; text-decoration: underline; text-decoration-color: var(--line); }
 .empty { padding: 30px 20px; color: var(--slate); }
 .pill { display: inline-block; border-radius: 999px; padding: 2px 11px; font-size: 13px; font-weight: 700; background: var(--mist); color: #3d4c60; white-space: nowrap; }

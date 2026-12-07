@@ -166,7 +166,7 @@ async function loadRecent() {
       code.type = "button";
       code.title = a.tree;
       code.addEventListener("click", () => { $("what").value = a.tree; if (!store.circles.includes(a.circle)) store.circles = [...store.circles, a.circle], drawCircles(); $("lookup").requestSubmit(); $("top").scrollIntoView(); });
-      const cells = [code, el("span", `pill ${a.state}`, a.state), didCell(a.facts), el("span", "mono", a.circle), el("span", null, a.closedAt ? new Date(a.closedAt * 1000).toISOString().slice(0, 10) : "—")];
+      const cells = [code, el("span", `pill ${a.state}`, a.state), didCell(a.facts), Object.assign(el("span", "mono", a.circle), { title: a.circle }), el("span", null, a.closedAt ? new Date(a.closedAt * 1000).toISOString().slice(0, 10) : "—")];
       for (const c of cells) { const w = el("span"); w.setAttribute("role", "cell"); w.append(c); row.append(w); }
       box.append(row);
     }
