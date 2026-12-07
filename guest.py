@@ -148,12 +148,27 @@ def open_sample(to):
     import zipfile
     tmp = os.path.dirname(to) + "/.sample"
     with zipfile.ZipFile("/run/repo/sample.zip") as z:
-        z.extractall(tmp, pwd=b"infected")
-    marks = ("package.json", "setup.py", "pyproject.toml", "setup.cfg")
+        for i in z.infolist():
+            # Some samples store each file inside a folder named after it,
+            # with its parent repeated: pkg/__init__.py/pkg/__init__.py.
+            # Put it back where pip would: pkg/__init__.py
+            parts = [p for p in i.filename.replace("\\", "/").split("/") if p]
+            if i.is_dir() or not parts or any(p == ".." for p in parts) or i.filename.startswith("/"):
+                continue
+            while len(parts) >= 4 and parts[-2:] == parts[-4:-2]:
+                parts = parts[:-2]
+            dest = os.path.join(tmp, *parts)
+            if os.path.isdir(dest):
+                continue
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with z.open(i, pwd=b"infected") as src, open(dest, "wb") as out:
+                shutil.copyfileobj(src, out)
+    marks =("package.json", "setup.py", "pyproject.toml", "setup.cfg")
     best = None
     for d, dirs, files in os.walk(tmp):
         dirs.sort()
-        if any(m in files for m in marks) and "node_modules" not in d:
+        # a wheel's root holds its .dist-info folder next to the package
+        if (any(m in files for m in marks) or any(x.endswith((".dist-info", ".egg-info")) for x in dirs)) and "node_modules" not in d:
             if best is None or d.count("/") < best.count("/"):
                 best = d
     if best is None:  # a wheel or a bare file: give the whole folder
