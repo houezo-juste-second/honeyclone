@@ -243,7 +243,9 @@ def ran_downloads(sent, token, served):
     """Hosts whose witness script called back."""
     hit = set()
     for _, _, d in sent:
-        for i in re.findall(rb"t=" + token.encode() + rb"-(\d{1,5})", d):
+        # only the witness's own call counts: a program that sends the
+        # downloaded text on (as data) did not run it
+        for i in re.findall(rb"^GET /update\?t=" + token.encode() + rb"-(\d{1,5})", d):
             if int(i) < len(served):
                 hit.add(domain(served[int(i)]) or served[int(i)])
     return sorted(hit)[:5]
