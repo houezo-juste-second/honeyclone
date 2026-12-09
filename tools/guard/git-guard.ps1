@@ -12,10 +12,12 @@ $global:HoneycloneRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 function git {
     if ($args.Count -ge 1 -and $args[0] -eq "clone") {
         $distro = if ($env:HONEYCLONE_DISTRO) { $env:HONEYCLONE_DISTRO } else { "Ubuntu" }
-        $py = (wsl.exe -d $distro -- wslpath -a (($global:HoneycloneRoot -replace "\\", "/") + "/honeyclone.py")).Trim()
+        $py = (wsl.exe -d $distro --exec wslpath -a (($global:HoneycloneRoot -replace "\\", "/") + "/honeyclone.py")).Trim()
         $rest = @($args | Select-Object -Skip 1)
+        # $env:BR_MACHINES = "1" : one machine at a time (less memory, slower)
+        if ($env:BR_MACHINES -and ($env:WSLENV -notmatch "BR_MACHINES")) { $env:WSLENV = (@($env:WSLENV, "BR_MACHINES") | Where-Object { $_ }) -join ":" }
         # The test runs in WSL; the clone itself is made by Git for Windows, in this folder
-        wsl.exe -d $distro --cd "$PWD" -- python3 $py clone --git=git.exe @rest
+        wsl.exe -d $distro --cd "$PWD" --exec python3 $py clone --git=git.exe @rest
     } else {
         & git.exe @args
     }

@@ -51,7 +51,7 @@ def parse(args):
 
 def folder_name(link):
     """The folder git makes when none is given: the last part, without .git."""
-    name = re.split(r"[/:]", link.rstrip("/"))[-1]
+    name = re.split(r"[/:\\]", link.rstrip("/\\"))[-1]
     return re.sub(r"\.git$", "", name) or "repo"
 
 
@@ -80,9 +80,16 @@ def main(args, git="git"):
         if not force:
             return 1
         return subprocess.run([git, "clone", *git_args]).returncode
-    source = link if local or not branch else f"{link}#{branch}"
+    if local and re.match(r"[A-Za-z]:[\\/]", link):  # a Windows folder, given from PowerShell
+        link_here = subprocess.run(["wslpath", "-a", link], capture_output=True, text=True).stdout.strip() or link
+    else:
+        link_here = link
+    source = link_here if local or not branch else f"{link}#{branch}"
     print(f"Honeyclone tests {link}{' (' + branch + ')' if branch else ''} before cloning it. Nothing is written in this folder yet.", flush=True)
     start = time.time()
+    if local and not os.path.isdir(link_here):
+        print(f"No folder {link} here: nothing tested, nothing cloned.")
+        return 1
     r = vm.scan(source, on_pass=honeyclone.stepper(start), private=True)
     v = r["verdict"]
     print()
