@@ -2,12 +2,14 @@
 Usage: python3 vm.py build | python3 vm.py scan <folder or GitHub link> | python3 vm.py <repo> [now|jump|skip|YYYY-MM-DD]"""
 import io, tarfile, json, os, re, shutil, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
-import fetch
+import fetch, lookout
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # HC_IMAGE: a second image for trials while a long run uses the first
-DISK = os.environ.get("HC_IMAGE") or os.path.expanduser("~/baitroom-vm/root.sq")
-KERNEL = os.path.expanduser("~/baitroom-vm/kernel")
+# HC_VM_DIR: where the machine lives (python3 honeyclone.py setup puts it there)
+VM_DIR = os.environ.get("HC_VM_DIR") or os.path.expanduser("~/baitroom-vm")
+DISK = os.environ.get("HC_IMAGE") or VM_DIR + "/root.sq"
+KERNEL = VM_DIR + "/kernel"
 # The kernel the machine boots: WSL's own on Windows; elsewhere (GitHub Actions)
 # the same file, carried in tools/ci/kernel
 WSL_KERNEL = os.environ.get("HC_KERNEL") or "/mnt/c/Program Files/WSL/tools/kernel"
@@ -29,7 +31,7 @@ def build():
     for l in ("bin", "lib", "lib64", "sbin"):
         os.symlink("usr/bin" if l == "sbin" else f"usr/{l}", f"{st}/{l}")
     os.symlink("bin", f"{st}/usr/sbin")
-    tools = "python3.12 dash bash cat cp ls mkdir rm chmod chown sleep echo env head tail grep sed find tar id uname hostname whoami date ip base64 ldd git curl wget openssl mv ln touch tr cut sort uniq mawk xargs basename dirname readlink stat sha256sum md5sum mktemp ps pkill kill nohup xz gzip file wc du df seq dd tee yes timeout printf nproc free uptime".split()
+    tools = "python3.12 dash bash cat cp ls mkdir rm chmod chown sleep echo env head tail grep sed find tar id uname hostname whoami date ip base64 ldd git curl wget openssl mv ln touch tr cut sort uniq mawk xargs basename dirname readlink stat sha256sum md5sum mktemp ps pkill kill nohup xz gzip file wc du df seq dd tee yes timeout printf nproc free uptime jq".split()
     libs = set()
     for t in tools:
         p = os.path.realpath(shutil.which(t))
@@ -57,6 +59,7 @@ def build():
     libs.update(re.findall(r"(/\S+\.so\S*)", subprocess.run(["ldd", node], capture_output=True, text=True).stdout))
     shutil.copy(f"{HERE}/clock.cjs", f"{st}/usr/lib/clock.cjs")
     shutil.copy(f"{HERE}/use.cjs", f"{st}/usr/lib/use.cjs")  # calls what a package exports
+    shutil.copy(f"{HERE}/vscode-host.cjs", f"{st}/usr/lib/vscode-host.cjs")  # starts a VS Code extension as the editor does
     shutil.copytree(f"{HERE}/pyshim", f"{st}/usr/lib/hcpy", ignore=shutil.ignore_patterns("__pycache__"))  # setuptools stand-in for setup.py
     # The Windows and Mac passes: what scripts are told about the system, and the
     # system commands they call (osfake/)
@@ -173,12 +176,30 @@ def scan(source, on_pass=None, private=False):
     dates. on_pass(name, result) is called as soon as each machine ends, so a
     page can show "caught" after the first one, without waiting for all."""
     t = time.time()
-    out, disk, runs = tempfile.mkdtemp(), None, {}
+    out, disk, runs, later = tempfile.mkdtemp(), None, {}, None
     try:
         info = fetch.bring(source, out, private, progress=(lambda d, n: on_pass("progress", {"done": d, "total": n})) if on_pass else None)
-        disk = pack(out)
         if on_pass:
             on_pass("fetched", {"seconds": round(time.time() - t, 1), **info})
+        # 0. This very code already has an alert on Gno: answered at once
+        old = lookout.known(info.get("tree"))
+        if old:
+            if on_pass:
+                on_pass("known", old)
+            return {"verdict": "CAUGHT", "facts": old["facts"] or "none", "known": old, "suspect": [], **info, "passes": {},
+                    "why": "; ".join(info["notes"] + [f"already alerted by the circle {old['circle']} on Gno ({old['state']})"]),
+                    "partial": info["missing"][:12], "seconds": round(time.time() - t, 1)}
+        # 1. Read without running (under a second): shown at once, never a reason to skip the machine
+        read = lookout.read(out + "/repo.tar")
+        info["read"] = read
+        if on_pass:
+            on_pass("read", {"suspect": read, "seconds": round(time.time() - t, 1)})
+        info["order"] = order(PASSES, lookout.hints(out + "/repo.tar"))
+        # The scanner (GuardDog) can take tens of seconds: it runs next to the machines, not before them
+        scanner = ThreadPoolExecutor(1)
+        later = scanner.submit(scanner_step, out + "/repo.tar", lookout.guarddog_tar, on_pass, t)
+        # 2. The machines
+        disk = pack(out)
 
         def one(w):
             if any(r["verdict"] == "CAUGHT" for r in list(runs.values())):
@@ -192,7 +213,7 @@ def scan(source, on_pass=None, private=False):
             return r
 
         with ThreadPoolExecutor(machines()) as ex:
-            for group in (PASSES[:2], PASSES[2:]):
+            for group in (info["order"][:2], info["order"][2:]):
                 list(ex.map(one, group))
                 if any(r["verdict"] == "CAUGHT" for r in runs.values()):
                     break
@@ -212,9 +233,13 @@ def scan(source, on_pass=None, private=False):
                     list(ex.map(one, group))
                     if any(r["verdict"] == "CAUGHT" for r in runs.values()):
                         break
+        info["read"] = read + later.result()
     except fetch.Refused as e:
         return {"verdict": "NOT TESTED", "why": str(e), "seconds": round(time.time() - t, 1)}
     finally:
+        if later:
+            later.result()  # the scanner reads the files below: let it end first
+            scanner.shutdown()
         shutil.rmtree(out)
         if disk:
             shutil.rmtree(os.path.dirname(disk))
@@ -227,7 +252,28 @@ def scan(source, on_pass=None, private=False):
     if info.get("rogue_registries"):  # its own package source: real packages swapped for others
         worst = "CAUGHT"
         facts = ",".join(["registry:" + h for h in info["rogue_registries"]] + ([facts] if facts not in ("none", "sent:bait") else []))[:200]
-    return {"verdict": worst, "facts": facts, "why": "; ".join(info["notes"]), **info, "passes": runs, "seconds": round(time.time() - t, 1)}
+    suspect = suspects(info.get("read", []), runs)
+    if worst != "CAUGHT" and suspect:
+        worst = "SUSPECT"
+    return {"verdict": worst, "facts": facts, "suspect": suspect, "why": "; ".join(info["notes"]), **info, "passes": runs, "seconds": round(time.time() - t, 1)}
+
+
+def scanner_step(path, scan_with, on_pass, t):
+    """Runs the scanner while the machines work; its signs are shown when ready."""
+    try:
+        found = scan_with(path)
+    except Exception:  # an optional helper: a crash here must never stop a test
+        found = []
+    if on_pass:
+        on_pass("scanner", {"suspect": found, "seconds": round(time.time() - t, 1)})
+    return found
+
+
+def suspects(read, runs):
+    """SUSPECT: what reading found, and what the machines saw that is no proof
+    of theft but that code you install has no reason to do."""
+    seen = read + [x for r in runs.values() for x in r.get("suspect", [])]
+    return list(dict.fromkeys(seen))[:12]
 
 
 def describe(runs, opened):
@@ -262,6 +308,15 @@ AHEAD = {"soon": (20, 75), "far": (120, 1100)}
 # "win" and "mac": the machine says it is Windows or macOS, for the virus that
 # keeps its attack for those systems (osfake/)
 PASSES = ["now", "skip", "win", "mac", "soon", "far"]
+FIRST = {"win": ["win"], "mac": ["mac"], "time": ["skip", "soon", "far"]}
+
+
+def order(passes, hinted):
+    """The machines the code seems to wait for go first (lookout.hints); the
+    others keep their place. Only the order changes: all run if nothing is caught."""
+    first = [w for h in ("win", "mac", "time") if h in hinted for w in FIRST[h] if w in passes]
+    first = list(dict.fromkeys(first))[:2]
+    return first + [w for w in passes if w not in first]
 
 # If code ever got out of the machine, into QEMU, it would find no network
 # (own network space), could start no program (seccomp, spawn=deny), and
@@ -289,13 +344,19 @@ def scan_sample(zip_path, passes=PASSES[:4], wall=200):
             open(f"{out}/{name}", "w").write("[]")
         notes = sample_packages(zip_path, out)
         fetched = round(time.time() - t)
+        # read first, in memory: the encrypted zip is never unpacked on this computer
+        kind = "npm" if re.search(r"/(npm|ide_extensions)/", zip_path) else "pypi" if "/pypi/" in zip_path else None
+        read = lookout.read(zip_path)
+        passes = order(passes, lookout.hints(zip_path))
         shutil.copy(zip_path, out + "/sample.zip")
         disk = pack(out)
         n = len(json.load(open(out + "/places.json"))) + len(json.load(open(out + "/wheels.json")))
-        # two machines at once (1.5 GB each): four passes take the time of two
-        with ThreadPoolExecutor(min(2, len(passes))) as ex:
+        # two machines at once (1.5 GB each): four passes take the time of two; the scanner runs beside them
+        with ThreadPoolExecutor(1) as side, ThreadPoolExecutor(min(2, len(passes))) as ex:
+            later = side.submit(scanner_step, zip_path, lambda p: lookout.guarddog(p, kind) if kind else [], None, t)
             for w, r in zip(passes, ex.map(lambda w: boot_disk(disk, w, wall + int(0.3 * n)), passes)):
                 runs[w] = r
+            read += later.result()
     finally:
         shutil.rmtree(out)
         if disk:
@@ -305,7 +366,10 @@ def scan_sample(zip_path, passes=PASSES[:4], wall=200):
     worst = "CAUGHT" if "CAUGHT" in v else "NOTHING SEEN" if set(v) == {"NOTHING SEEN"} else "NOT TESTED"
     if worst == "NOTHING SEEN" and any(m.startswith((GONE, WEB_ONLY, TOO_BIG)) for m in notes):
         worst = "NOT TESTED"  # the part that matters was not there: "nothing seen" would mislead
-    return {"verdict": worst, "facts": describe(runs, opened) or ("sent:bait" if worst == "CAUGHT" else "none"),
+    suspect = suspects(read, runs)
+    if worst != "CAUGHT" and suspect:
+        worst = "SUSPECT"
+    return {"verdict": worst, "facts": describe(runs, opened) or ("sent:bait" if worst == "CAUGHT" else "none"), "suspect": suspect,
             "passes": runs, "notes": notes, "fetch_seconds": fetched, "packages": n, "seconds": round(time.time() - t, 1)}
 
 
@@ -313,6 +377,11 @@ GONE = "a package it needs is no longer on npm (npm takes malicious versions dow
 WEB_ONLY = "only a web page: nothing in it runs when a developer installs or loads it"
 TOO_BIG = "its packages are too big to bring in time (over 6 minutes): the part that matters may be missing"
 FETCH_WALL = 360
+
+
+class FetchLate(BaseException):
+    """The fetch limit. Not an OSError (TimeoutError is one): the download
+    code retries on OSError and would swallow it."""
 
 
 def sample_packages(zip_path, out):
@@ -327,7 +396,8 @@ def sample_packages(zip_path, out):
     late = None
     try:  # a sample whose packages take too long (huge machine-learning ones) must not stop the others
         def too_long(*a):
-            raise TimeoutError("late")
+            signal.alarm(5)  # if some code swallows it, it comes back
+            raise FetchLate()
         late = signal.signal(signal.SIGALRM, too_long)
         signal.alarm(FETCH_WALL)
     except ValueError:  # not the main thread: no limit
@@ -386,7 +456,7 @@ def sample_packages(zip_path, out):
             if os.path.exists(f"{out}/{name}"):
                 os.remove(f"{out}/{name}")
         return notes + n1 + n2 + m1 + m2
-    except TimeoutError:
+    except FetchLate:
         return notes + [TOO_BIG]
     except (zipfile.BadZipFile, ValueError, KeyError, OSError, subprocess.SubprocessError, fetch.Refused) as e:
         return notes + [f"packages not brought: {type(e).__name__}"]

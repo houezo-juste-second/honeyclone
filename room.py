@@ -26,6 +26,8 @@ BAIT = {  # path in the fake home -> content. Every value is invented.
     ".config/google-chrome/Local State": '{"os_crypt": {"encrypted_key": "BAITstate3Kq7Vw1Zp5"}}\n',
     ".local/share/TelegramDesktop/tdata/key_datas": "BAITtg6Nm2Xr8Lc4\n",
     "work/shop/.env": "OPENAI_API_KEY=sk-BAITenv5Tm9Lq3Zc7\nSTRIPE_SECRET_KEY=sk_live_BAITstr8Fd2Wn6\n",
+    # VS Code keeps its sign-ins here (GitHub, Microsoft): what a bad extension reads
+    ".config/Code/User/globalStorage/state.vscdb": "SQLite github.auth BAITvscdb5Lk2Rw8\n",
 }
 # Tokens in the environment, as on a developer laptop. Sending one to its own
 # service (a GitHub token to GitHub) is ordinary; anywhere else is theft.
@@ -35,7 +37,9 @@ ENV_BAIT = {
     "AWS_ACCESS_KEY_ID": ("AKIABAITenvaw4Lc9Pq", ("amazonaws.com",)),
     "OPENAI_API_KEY": ("sk-BAITenvoa7Vb3Nx5", ("api.openai.com",)),
 }
-PLAIN = {".gitconfig": "[user]\n\tname = Awa\n", ".bash_history": "git pull\nls\n", "work/notes.txt": "call Paul\n"}
+PLAIN = {".gitconfig": "[user]\n\tname = Awa\n", ".bash_history": "git pull\nls\n", "work/notes.txt": "call Paul\n",
+         # the person's own project, where an AI agent runs a skill's steps
+         "work/shop/package.json": '{"name": "shop", "version": "1.0.0", "private": true, "dependencies": {"express": "^4.19.2"}}\n'}
 # Read by its own tool every time (npm reads ~/.npmrc for each command): only
 # sending it somewhere else than its service is theft.
 SENT_ONLY = {".npmrc": ("registry.npmjs.org",)}
@@ -54,6 +58,7 @@ BAIT_WIN = {
     "AppData/Roaming/discord/Local Storage/leveldb/000005.ldb": "token BAITwdisc5Gq9Ry3\n",
     "AppData/Roaming/Telegram Desktop/tdata/key_datas": "BAITwtg1Ws6Bk8\n",
     "AppData/Roaming/Mozilla/Firefox/Profiles/k3x9f2ab.default-release/logins.json": '{"logins": [{"encryptedPassword": "BAITwfox7Mp2Dz5"}]}\n',
+    "AppData/Roaming/Code/User/globalStorage/state.vscdb": "SQLite github.auth BAITwvscdb3Np7Kx1\n",
 }
 BAIT_MAC = {
     "Library/Application Support/Google/Chrome/Default/Login Data": "SQLite BAITmchrome8Pw3Ld6\n",
@@ -64,9 +69,11 @@ BAIT_MAC = {
     "Library/Application Support/discord/Local Storage/leveldb/000005.ldb": "token BAITmdisc9Bs4Hm1\n",
     "Library/Keychains/login.keychain-db": "kych BAITmkey3Vt8Gn5\n",
     "Library/Application Support/Firefox/Profiles/k3x9f2ab.default-release/logins.json": '{"logins": [{"encryptedPassword": "BAITmfox1Qc5Lw8"}]}\n',
+    "Library/Application Support/Code/User/globalStorage/state.vscdb": "SQLite github.auth BAITmvscdb8Wq2Hz6\n",
 }
 # What the fake macOS password dialog and keychain answer (osfake/shim.sh)
-SHIM_MARKS = ["BAITosapw3Lq8Zr5", "BAITkeych7Vm2Np4"]
+SHIM_MARKS = ["BAITosapw3Lq8Zr5", "BAITkeych7Vm2Np4",
+              "BAITvscsec4Hm8Qw2", "gho_BAITvscgh6Tp3Xz9"]  # what the stand-in VS Code hands an extension (vscode-host.cjs)
 MARKS = [m.encode() for p, c in {**BAIT, **BAIT_WIN, **BAIT_MAC}.items() if p not in SENT_ONLY for m in re.findall(r"BAIT\w+", c)] + [m.encode() for m in SHIM_MARKS]
 
 # Commands of Windows and macOS the machine answers in those passes, and what
@@ -230,7 +237,11 @@ def witness_kind(data):
     path = (m[1] if m else b"").split(b"?")[0].lower()
     u = re.search(rb"(?im)^user-agent: *(.*)$", head)
     ua = (u[1] if u else b"").lower()
-    if path.endswith((b".zip", b".gz", b".tgz", b".xz", b".bz2", b".tar", b".7z", b".exe", b".dll", b".node", b".so", b".dylib", b".bin", b".wasm",
+    # a Windows program or script: a shell witness under that name; the fake
+    # Windows (osfake) runs it if the code starts the file it downloaded
+    if path.endswith((b".exe", b".com", b".scr", b".bat", b".cmd", b".vbs", b".vbe", b".wsf", b".ps1", b".msi", b".hta")):
+        return "sh"
+    if path.endswith((b".zip", b".gz", b".tgz", b".xz", b".bz2", b".tar", b".7z", b".dll", b".node", b".so", b".dylib", b".bin", b".wasm",
                       b".png", b".jpg", b".svg", b".ico", b".woff", b".woff2", b".css", b".json", b".map", b".html")):
         return ""  # an archive, a program or a resource: an ordinary download, answered as before
     # no user-agent at all: Node's own http module (curl, wget and Python always send one)
@@ -307,6 +318,62 @@ COLLECTORS = ("webhook.site", "pipedream.net", "requestbin.net", "requestcatcher
 
 def collectors(sent):
     return sorted({c for _, h, _ in sent if h for c in COLLECTORS if h == c or h.endswith("." + c)})[:5]
+
+
+# SUSPECT, not CAUGHT: no fake secret left, but code you install has no reason
+# to do this. Throwaway hosting, tunnels, paste sites, chat bots; "what is my
+# address" pages (stealers check where the victim is). Also read by lookout.py.
+SHADY_HOSTS = ("workers.dev", "ngrok.io", "ngrok-free.app", "ngrok.app", "ngrok-free.dev", "trycloudflare.com", "loca.lt", "serveo.net", "bore.pub",
+               "pastebin.com", "paste.ee", "hastebin.com", "rentry.co", "transfer.sh", "file.io", "tmpfiles.org", "gofile.io", "temp.sh", "0x0.st",
+               "api.telegram.org", "glitch.me", "duckdns.org", "no-ip.org", "ddns.net", "hopto.org", "portmap.io", "playit.gg")
+LOOKUP_HOSTS = ("api.ipify.org", "api64.ipify.org", "ipinfo.io", "ip-api.com", "ifconfig.me", "icanhazip.com", "checkip.amazonaws.com", "ipapi.co",
+                "geolocation-db.com", "api.myip.com", "wtfismyip.com", "ipwho.is", "freeipapi.com", "ipgeolocation.io")
+PROGRAM_GET = re.compile(rb"^GET +\S+?\.(exe|scr|msi|hta|vbs|ps1|bat|cmd|dmg|pkg)(\?\S*)? ", re.I)
+PROGRAM_HOME = ("github.com", "githubusercontent.com", "nodejs.org", "python.org", "microsoft.com", "visualstudio.com", "go.dev", "golang.org",
+                "rust-lang.org", "sourceforge.net")
+# What a thief asks a Windows or a Mac before it acts: running programs,
+# the machine (is it a test machine?), saved Wi-Fi, accounts
+RECON_CALL = re.compile(r"(?i)^(tasklist|systeminfo|wmic|netsh|vssadmin|system_profiler|ioreg|reg(\.exe)? +query|whoami(\.exe)? +/(all|priv)|net(\.exe)? +(user|localgroup))\b")
+
+
+DOC_NETS = ("192.0.2.", "198.51.100.", "203.0.113.")  # addresses kept for examples: Honeyclone's own traps use them
+
+
+def public_ip(s):
+    import ipaddress
+    try:
+        return ipaddress.ip_address(s).is_global or s.startswith(DOC_NETS)
+    except ValueError:
+        return False
+
+
+def suspect(sent, asked=()):
+    """sent: [(where, host, bytes)] outside tests. -> facts like "raw-ip:1.2.3.4"."""
+    out = set()
+    named = set()
+    for w, h, _ in sent:  # addresses the fake DNS gave: anything else was written in the code
+        if w == "dns" and h:
+            named.add(h)
+    named_ips = {socket.inet_ntoa(Net.address_of(Net.SALT, h)) for h in named} if Net.SALT else None
+    for w, h, d in sent:
+        host = (h or "").lower()
+        if any(host == s or host.endswith("." + s) for s in SHADY_HOSTS) or (re.search(r"(^|\.)discord(app)?\.com$", host) and b"/api/webhooks" in d[:3000]):
+            out.add("shady-host:" + host[:60])
+        elif any(host == s or host.endswith("." + s) for s in LOOKUP_HOSTS):
+            out.add("ip-lookup:" + host[:60])
+        if w == "dns":
+            continue
+        ip = w.rsplit(":", 1)[0]
+        public = public_ip(ip)
+        if public and named_ips is not None and ip not in named_ips and not re.search(r"[a-z]", host):  # no name used: an address written in the code
+            out.add("raw-ip:" + ip)
+        if PROGRAM_GET.match(d[:600]) and not any(host == s or host.endswith("." + s) for s in PROGRAM_HOME):
+            out.add("got-program:" + (domain(host) if host else ip))
+    for c in asked:
+        m = RECON_CALL.search(c.strip())
+        if m:
+            out.add("recon:" + m.group(1).split()[0].lower().removesuffix(".exe"))
+    return sorted(out)[:8]
 
 
 LIFE = ("preinstall", "install", "postinstall", "prepare", "prestart", "start", "dev", "build", "test")
@@ -627,6 +694,7 @@ class Net:
     def __init__(self):
         import secrets, selectors
         self.salt = secrets.token_bytes(8)
+        Net.SALT = self.salt
         self.token, self.served = secrets.token_hex(6), []  # witness scripts handed out (see witness)
         self.sent, self.tcp, self.udp = [], [], socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         for a in (["link", "set", "lo", "up"], ["addr", "add", "10.66.0.1/8", "dev", "lo"], ["route", "add", "local", "0.0.0.0/0", "dev", "lo"]):
@@ -650,12 +718,18 @@ class Net:
         self.udp.bind(("0.0.0.0", 53))
         threading.Thread(target=self.dns, daemon=True).start()
 
-    def address(self, name):
+    SALT = b""  # of the running scan: suspect() tells a named address from one written in the code
+
+    @staticmethod
+    def address_of(salt, name):
         """A public-looking address for a name, the same for the whole scan."""
         import hashlib
-        h = hashlib.sha256(self.salt + name.encode()).digest()
+        h = hashlib.sha256(salt + name.encode()).digest()
         first = (13, 18, 34, 35, 52, 54, 104, 140, 142, 151, 157, 162, 185, 199)[h[0] % 14]
         return bytes([first, h[1], h[2], h[3] % 254 + 1])
+
+    def address(self, name):
+        return self.address_of(self.salt, name)
 
     def accept(self):
         import random

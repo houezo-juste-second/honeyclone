@@ -8,10 +8,22 @@ Fake job interviews, "fix this bug for a bounty" repos and hackathon starter kit
 
 ## How it works
 
-1. **A sealed machine.** The app downloads the repo (and its packages, checked against their lock files), then boots a small QEMU machine with **no network card**. Inside lives a made-up person, **drawn again for every test** (a name, a laptop name, invented SSH keys, wallet seeds, cloud and package tokens, browser logins), so malware cannot learn "the Honeyclone machine" and stay quiet there. A fake internet answers every address, each with its own IP, and keeps everything.
-2. **An ordinary developer.** Inside, Honeyclone does what a person would: install scripts, loading the package, `npm test`, `npm run dev`, VS Code "run on folder open" tasks, `pytest`, `go test`, `make`, `cargo test`, `forge test`, git commits... It runs the project in **six passes**: today; long sleeps cut short; **as if on Windows**; **as if on a Mac**; and two dates ahead drawn at random (weeks, then months to three years), because some traps wait and some only attack one system.
-3. **A verdict.** `CAUGHT` with the facts (`sent-data-to:webhook.site`, `read:.ssh/id_ed25519`, `spread:other-repos`...), `NOTHING SEEN`, or `NOT TESTED` with the reason. There is never a "safe": code can wait for a better moment. Anything that could not run is listed, so a quiet result is never silent about its gaps.
-4. **Witnesses on Gno.** One test is not proof. Witnesses of a *circle* test the same version (the git tree fingerprint) on their own computers and lock a **sealed** answer (sha256 of the answer plus a secret salt) with a bond. After the opening phase, if three answers match, the realm writes a public alert. A wrong alert can be challenged before the circle's three arbiters.
+A funnel: each step answers as soon as it can, and the fast steps never let code skip the machine (the repos of the fake job interviews had **no** antivirus detection at all).
+
+0. **Already known?** (1 second) The git tree fingerprint is looked up in the alerts of the circles you trust on Gno (`HC_CIRCLES`). An alert there is `CAUGHT` at once.
+1. **Read, without running** (seconds). `lookout.py` reads the code and its install hooks in memory: a script downloaded and piped to a shell, code decoded then run, `_0x` scrambling, a VS Code task that starts when the folder opens, the places where browsers and wallets keep secrets, an address written in the code, a tunnel or paste site, a chat-bot address, a start-up entry. If [GuardDog](https://github.com/DataDog/guarddog) (free, by Datadog) is installed, its threat rules run too. These are **signs**, shown at once.
+2. **A sealed machine** (minutes). The app downloads the repo (and its packages, checked against their lock files), then boots a small QEMU machine with **no network card**. Inside lives a made-up person, **drawn again for every test** (a name, a laptop name, invented SSH keys, wallet seeds, cloud and package tokens, browser logins), so malware cannot learn "the Honeyclone machine" and stay quiet there. A fake internet answers every address, each with its own IP, and keeps everything. Inside, Honeyclone does what a person would: install scripts, loading the package, `npm test`, `npm run dev`, VS Code "run on folder open" tasks, an AI agent following a skill's steps in the person's project, `pytest`, `go test`, `make`, `cargo test`, `forge test`, git commits... in **six passes**: today; long sleeps cut short; **as if on Windows**; **as if on a Mac**; and two dates ahead drawn at random (weeks, then months to three years), because some traps wait and some only attack one system. Two machines run at a time; the passes the code seems to wait for go first (a Windows or Mac word, a long wait or a date found by reading it), so a catch comes sooner. Only the order changes: every pass runs while nothing is caught.
+3. **A verdict.**
+
+   | Verdict | When |
+   |---|---|
+   | `CAUGHT` | Proof: a fake secret was reached for or sent out, the code stayed behind or spread (facts like `sent-data-to:webhook.site`, `read:.ssh/id_ed25519`), or the code is already alerted on Gno. |
+   | `SUSPECT` | No proof of theft, but signs code you install has no reason to show: from reading (step 1), or seen in the machine: an address written in the code (`raw-ip:`), a tunnel or paste site (`shady-host:`), "where is this computer" pages (`ip-lookup:`), a program downloaded (`got-program:`), the questions a thief asks Windows or a Mac first (`recon:tasklist`). This is where a thief whose server is dead, or a spy that waits for orders, shows up. |
+   | `NOTHING SEEN` | No step saw anything. Never "safe": code can wait for a better moment. |
+   | `NOT TESTED` | The project, or the part that matters, could not run here; the reason is given. |
+
+   Anything that could not run is listed, so a quiet result is never silent about its gaps.
+4. **Witnesses on Gno, and back to step 0.** One test is not proof. Witnesses of a *circle* test the same version (the git tree fingerprint) on their own computers and lock a **sealed** answer (sha256 of the answer plus a secret salt) with a bond. After the opening phase, if three answers match, the realm writes a public alert, which step 0 then finds for everyone in a second. A wrong alert can be challenged before the circle's three arbiters. `SUSPECT` is not published: signs are not proof.
 
 ## What the machine catches
 
@@ -31,8 +43,10 @@ Fake job interviews, "fix this bug for a bounty" repos and hackathon starter kit
 
 | Part | Files |
 |---|---|
+| Install, and `git clone` tested first | `clone_guard.py` (`honeyclone.py clone`), `tools/guard/git-guard.ps1` (PowerShell), `machine_setup.py` (`honeyclone.py setup`), `machine.json` (the published machine and its SHA-256), `tools/release/` (prepares a release, publishes nothing) |
 | Local app (web UI on `127.0.0.1:8411`) | `app.py`, `app/` |
 | Fetching code and packages, all checked by hash | `fetch.py` (git, npm), `lockfiles.py` (npm, yarn 1, yarn berry, pnpm 5-9), `pyfetch.py` (PyPI), `gofetch.py` (Go modules, h1 dirhash), `rustfetch.py` (crates.io, sha256), `solfetch.py` (Solidity compilers) |
+| Reading first, and known code | `lookout.py`: signs found by reading (in memory, nothing unpacked or run), GuardDog when installed, the circles' alerts on Gno |
 | The sealed machine | `vm.py` (builds a squashfs root, boots QEMU+KVM), `guest.py` (runs inside), `room.py` (bait, identity, fake internet, the rules), `clock.cjs` (dates), `osfake/` (the Windows and Mac passes) |
 | Tools a project needs | `toolbox.py`: Go, Bun and Deno from their official sources only, checked against the published fingerprint |
 | Gno | `gno/p/witness` (sealed rounds), `gno/r/alerts` (circles, alerts, bonds, challenges; no owner, no admin), `gno/r/gate` (example: a hackathon desk that refuses blocked code) |
@@ -105,7 +119,37 @@ This repository holds no real malware: the traps are harmless and only "send" to
 
 ## Running it
 
-Tested on Windows 11 with WSL 2 (Ubuntu 24.04). You need KVM (`/dev/kvm`), `qemu-system-x86_64`, `squashfs-tools`, Python 3.12, Node 20 and/or 22, Go and Gno in `~/tools`.
+On Linux, or Windows with WSL 2 (tested on Windows 11, Ubuntu 24.04). Mac is not supported yet.
+
+```sh
+git clone https://github.com/houezo-juste-second/honeyclone && cd honeyclone
+python3 honeyclone.py setup            # checks the computer, downloads the machine, gives it its own keys
+python3 honeyclone.py setup --scanner  # the same, plus GuardDog for the reading step
+honeyclone https://github.com/<name>/<project>
+```
+
+### `git clone`, tested first
+
+```sh
+python3 honeyclone.py setup --git-guard   # bash and zsh (Linux, WSL)
+# Windows PowerShell: add to your profile (notepad $PROFILE)
+. "C:/path/to/honeyclone/tools/guard/git-guard.ps1"
+```
+
+Then, in any folder, `git clone <link>` tests the project before anything lands there:
+
+| Verdict | What happens |
+|---|---|
+| CAUGHT | not cloned; `git clone --force <link>` clones anyway, after a warning |
+| SUSPECT | the signs are shown, you are asked; `--force` skips the question |
+| NOT TESTED | the reasons are shown, you are asked; `--force` skips the question |
+| NOTHING SEEN | cloned |
+
+Git then clones the very commit that was tested: if the project changed in between, the new folder is removed and you are told. Only `git clone` typed in a terminal is caught: other git commands and scripts are not touched. Skip the guard once with `command git clone` (bash, zsh) or `git.exe clone` (PowerShell). Remove it: `python3 honeyclone.py setup --git-guard-off`.
+
+`setup` names what is missing (KVM, QEMU, squashfs-tools, Node) with the command that installs it, and installs nothing as root. The machine is checked against the SHA-256 in `machine.json` before use, then its fake internet gets a certificate authority made on your computer, so no two copies share keys. What it contains and the licenses: `tools/release/NOTICE-MACHINE.md`.
+
+To build the machine yourself instead: you need KVM (`/dev/kvm`), `qemu-system-x86_64`, `squashfs-tools`, `jq`, Python 3.12, Node 20 and/or 22, Go and Gno in `~/tools`.
 
 ```sh
 # optional native toolchains (no root needed): C/C++ from the Ubuntu archive, Rust and Foundry from their official releases
@@ -113,6 +157,10 @@ bash tools/setup/ccdl.sh
 bash tools/setup/rustdl.sh
 python3 vm.py build        # builds ~/baitroom-vm/root.sq
 python3 app.py             # then open http://127.0.0.1:8411
+# optional, free: Datadog's GuardDog for the reading step (found in PATH, in ~/gd/bin, or HC_GUARDDOG)
+python3 -m venv ~/gd && ~/gd/bin/pip install guarddog
+# optional: circles you trust, so code they already alerted is answered in a second
+export HC_CIRCLES=<circle id>,<circle id>
 ```
 
 Gno, on a local node:

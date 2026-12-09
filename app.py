@@ -32,7 +32,7 @@ def history(every=False):
 def short(r):
     """What the page needs. The printed output stays short: it is shown as
     plain text, never as HTML, because the tested code wrote it."""
-    keep = {k: r.get(k) for k in ("verdict", "facts", "why", "tree", "commit", "packages", "wheels", "files", "missing", "notes", "partial", "seconds")}
+    keep = {k: r.get(k) for k in ("verdict", "facts", "suspect", "known", "why", "tree", "commit", "packages", "wheels", "files", "missing", "notes", "partial", "seconds")}
     keep["passes"] = {w: {"verdict": p.get("verdict"), "opened": p.get("opened", []), "sent": p.get("secret_sent", False), "seconds": p.get("seconds"),
                           "ran": (p.get("ran") or [])[:8], "node": p.get("node"), "output": (p.get("output") or "")[-1500:]} for w, p in (r.get("passes") or {}).items()}
     return keep
@@ -49,6 +49,8 @@ def work(sid, source, private):
             return
         if name == "fetched":
             e |= {k: r.get(k) for k in ("tree", "packages", "wheels", "files", "missing", "notes")}
+        elif name in ("read", "known", "scanner"):
+            e |= r
         else:
             e |= {"verdict": r.get("verdict"), "opened": r.get("opened", []), "sent": r.get("secret_sent", False)}
         s["events"].append(e)

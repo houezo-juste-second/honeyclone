@@ -23,7 +23,7 @@ REAL = ["https://github.com/expressjs/cors", "https://github.com/sindresorhus/sl
 
 def show(title, name, r, ok):
     bad = [f"{k}:{x['verdict']}" for k, x in r.get("passes", {}).items() if x["verdict"] != "NOTHING SEEN"]
-    print(f"{'  ' if ok else '!!'} {title:7}{name:36}{r['verdict']:13}{r['seconds']:6}s {r.get('facts','')} {r.get('why','')[:90]} {bad[:5]}", flush=True)
+    print(f"{'  ' if ok else '!!'} {title:7}{name:36}{r['verdict']:13}{r['seconds']:6}s {r.get('facts','')} {r.get('suspect') or ''} {r.get('why','')[:90]} {bad[:5]}", flush=True)
 
 
 def go(title, name, files, good):
@@ -33,7 +33,7 @@ def go(title, name, files, good):
     except Exception as e:
         r = {"verdict": "ERROR", "seconds": 0, "why": repr(e)[:200]}
     shutil.rmtree(d)
-    show(title, name, r, r["verdict"] in good)
+    show(title, name, r, good(r) if callable(good) else r["verdict"] in good)
 
 
 import sys
@@ -54,7 +54,9 @@ if part in ("all", "normal"):
         go("NORMAL", n, f, ["NOTHING SEEN"])
 if part in ("all", "badnpm"):
     for n, f in BADNPM.items():
-        go("BADNPM", n, f, ["NOT TESTED"])
+        # refused, caught (a package source of its own), or tested with the untried part
+        # named; a lock file that lists no package leaves nothing untried
+        go("BADNPM", n, f, lambda r: r["verdict"] in ("NOT TESTED", "CAUGHT") or bool(r.get("partial")) or (n.startswith("broken") and r["verdict"] == "NOTHING SEEN"))
 if part not in ("all", "escape", "real"):
     sys.exit()
 if part in ("all", "escape"):

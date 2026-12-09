@@ -54,6 +54,7 @@ h2 { font: 700 19px "Familjen Grotesk", sans-serif; margin-bottom: 14px; }
 .st { font-size: 13px; font-weight: 600; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
 .st.is-caught { background: var(--amber); color: var(--ink); }
 .st.is-nothing { background: var(--sea-soft); color: #1f6e5a; }
+.st.is-suspect { background: var(--amber-soft); color: #7a4b00; box-shadow: inset 0 0 0 1px var(--amber); }
 .st.is-wait, .st.is-skipped, .st.is-not { background: var(--bg); color: var(--slate); }
 .st.is-run { background: var(--ink); color: #fff; }
 .st.is-failed { background: #f6d4cc; color: #8a2a17; font-weight: 600; }
@@ -63,6 +64,7 @@ h2 { font: 700 19px "Familjen Grotesk", sans-serif; margin-bottom: 14px; }
 .word { font: 700 clamp(56px, 8vw, 104px)/.9 "Familjen Grotesk", sans-serif; letter-spacing: -0.04em; color: #c9d4e2; }
 .verdict[data-v="CAUGHT"] .word { color: var(--amber); }
 .verdict[data-v="NOTHING SEEN"] .word { color: #8fe0c2; }
+.verdict[data-v="SUSPECT"] .word, .verdict[data-v="WAIT-SUSPECT"] .word { color: #ffd27a; }
 .verdict p { margin-top: 14px; color: #c9d4e2; max-width: 34em; }
 .facts { margin-top: 16px; background: #1b2a40; border-radius: 8px; padding: 10px 12px; font-size: 13px; color: #fff; word-break: break-all; }
 .notes { font-size: 14px; }

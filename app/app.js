@@ -10,12 +10,33 @@ const PASSES = [
   ["soon", "In a few weeks"],
   ["far", "In months to 3 years"],
 ];
-const WORD = { CAUGHT: "Caught.", "NOTHING SEEN": "Nothing seen.", "NOT TESTED": "Not tested." };
+const WORD = { CAUGHT: "Caught.", SUSPECT: "Suspect.", "NOTHING SEEN": "Nothing seen.", "NOT TESTED": "Not tested." };
 const SAY = {
   CAUGHT: "This version did what code you install must never do: it reached for a secret, sent data out, stayed on the computer or spread. Do not install or open it on your own computer.",
   "NOTHING SEEN": "Nothing bad was seen: today, with long waits cut short, as if on Windows, as if on a Mac, and on dates ahead. This is not a promise that the code is safe: it may wait for something we cannot give it.",
+  SUSPECT: "No theft was seen, but this code does things code you install has no reason to do. Read the signs below before you open it on your own computer.",
   "NOT TESTED": "The project, or the part that matters, could not run here, so we say nothing about it. The notes below say why.",
 };
+// Signs, not proof: found by reading the code, or seen in the machines (same sentences as honeyclone.py)
+const SIGN = {
+  "install-runs": (d) => `its install hook (${d}) downloads or runs code from the internet`,
+  "runs-at-folder-open": (d) => `starts ${d} as soon as the folder is opened in VS Code`,
+  "runs-download": (d) => `downloads a script and runs it (${d})`,
+  "runs-hidden-code": (d) => `runs code it decodes first (${d})`,
+  obfuscated: (d) => `is scrambled to be unreadable (${d})`,
+  "hidden-blob": (d) => `hides a large encoded block next to code that runs things (${d})`,
+  "looks-for-secrets": (d) => `names places where browsers and wallets keep secrets (${d})`,
+  "starts-with-system": (d) => `sets something to start with the computer (${d})`,
+  "chat-webhook": (d) => `holds a ${d} bot address, often used to receive stolen data`,
+  "shady-host": (d) => `contacts ${d}, a throwaway host, tunnel or paste site`,
+  "ip-lookup": (d) => `asks ${d} where the computer is, as stealers do first`,
+  "raw-ip": (d) => `calls an address written in the code: ${d}`,
+  "gets-program": (d) => `names a Windows program to download (${d})`,
+  "got-program": (d) => `downloaded a program from ${d}`,
+  recon: (d) => `asked the system '${d}', what a thief checks first`,
+  scanner: (d) => `GuardDog scanner: ${d}`,
+};
+const plainSigns = (list) => (list || []).map((f) => { const i = f.indexOf(":"); const k = i < 0 ? f : f.slice(0, i); return SIGN[k] ? SIGN[k](i < 0 ? "" : f.slice(i + 1)) : f; });
 // The facts of a verdict, as plain sentences. A fact is "kind:detail", for
 // example sent-data-to:webhook.site. Unknown kinds are shown as they are.
 const RAN = {
@@ -50,7 +71,7 @@ function plainFacts(facts) {
   });
 }
 
-const STATE = { CAUGHT: ["caught", "caught"], "NOTHING SEEN": ["nothing", "nothing seen"], "NOT TESTED": ["not", "not tested"] };
+const STATE = { CAUGHT: ["caught", "caught"], SUSPECT: ["suspect", "suspect"], "NOTHING SEEN": ["nothing", "nothing seen"], "NOT TESTED": ["not", "not tested"] };
 
 async function api(path, body) {
   const r = await fetch(path, {
@@ -99,7 +120,12 @@ function showCode(name, files) {
 
 function draw(s, start) {
   const fetched = s.events.find((e) => e.step === "fetched");
-  const passes = Object.fromEntries(s.events.filter((e) => e.step !== "fetched").map((e) => [e.step, e]));
+  const passes = Object.fromEntries(s.events.filter((e) => !["fetched", "read", "known", "scanner"].includes(e.step)).map((e) => [e.step, e]));
+  const read = s.events.find((e) => e.step === "read");
+  const known = s.events.find((e) => e.step === "known");
+  const scanner = s.events.find((e) => e.step === "scanner");
+  // Signs found so far, before the machines end: a warning, not a verdict
+  const early = [...((read && read.suspect) || []), ...((scanner && scanner.suspect) || [])];
   const steps = $("steps");
   steps.replaceChildren();
   if (fetched) {
@@ -107,6 +133,10 @@ function draw(s, start) {
     steps.append(step(clock(fetched.t), n ? `Code fetched, ${n} packages checked` : "Code fetched", "nothing", "done"));
     const name = s.source.split(/[/:]/).filter(Boolean).pop() || "project";
     showCode(name.replace(/\.git$/, ""), fetched.files || []);
+    if (known) steps.append(step(clock(known.t), `Already alerted on Gno (circle ${known.circle})`, "caught", "caught"));
+    else if (read) steps.append(step(clock(read.t), "Code read without running it", read.suspect && read.suspect.length ? "suspect" : "nothing", read.suspect && read.suspect.length ? `${read.suspect.length} signs` : "no sign"));
+    else if (!s.done) steps.append(step("…", "Reading the code without running it", "run", "working"));
+    if (scanner && !known) steps.append(step(clock(scanner.t), "Scanner (GuardDog), beside the machines", scanner.suspect.length ? "suspect" : "nothing", scanner.suspect.length ? `${scanner.suspect.length} signs` : "no sign"));
   } else if (s.done) {
     steps.append(step(clock(s.result.seconds), "Code not fetched", "failed", "failed"));
   } else {
@@ -132,10 +162,10 @@ function draw(s, start) {
   $("elapsed").textContent = s.done ? "" : `Running for ${clock((Date.now() - start) / 1000)}. Two machines at a time, to save memory.`;
 
   const first = Object.values(passes).find((p) => p.verdict === "CAUGHT");
-  const v = s.done ? s.result.verdict : first ? "CAUGHT" : "WAIT";
+  const v = s.done ? s.result.verdict : first || known ? "CAUGHT" : early.length ? "WAIT-SUSPECT" : "WAIT";
   $("verdict").dataset.v = v;
-  $("word").textContent = WORD[v] || "Testing…";
-  $("say").textContent = SAY[v] || (fetched ? "A machine is running the project with fake secrets." : s.progress && s.progress.total > 200 ? `A big project: ${s.progress.total} packages to download and check. The first time can take several minutes; the next tests reuse them.` : "Fetching the code. Nothing runs on this computer.");
+  $("word").textContent = WORD[v] || (v === "WAIT-SUSPECT" ? "Signs found…" : "Testing…");
+  $("say").textContent = SAY[v] || (v === "WAIT-SUSPECT" ? `Do not open this code yet: reading it found ${early.length} sign${early.length > 1 ? "s" : ""} of danger (${plainSigns(early).slice(0, 2).join("; ")}). The machines are still checking, to know if it really steals.` : fetched ? "A machine is running the project with fake secrets." : s.progress && s.progress.total > 200 ? `A big project: ${s.progress.total} packages to download and check. The first time can take several minutes; the next tests reuse them.` : "Fetching the code. Nothing runs on this computer.");
   if (s.done) finish(s);
 }
 
@@ -147,7 +177,9 @@ function finish(s) {
   if (r.tree) {
     $("facts").hidden = false;
     const said = plainFacts(r.facts);
-    $("facts").textContent = said.length ? `${said.map((x) => "• " + x).join("\n")}\n\n${r.facts}\ncode ${r.tree}` : `code ${r.tree}`;
+    const signs = plainSigns(r.suspect);
+    const text = [said.length ? said.map((x) => "• " + x).join("\n") : "", signs.length ? "Signs, not proof:\n" + signs.map((x) => "◦ " + x).join("\n") : ""].filter(Boolean).join("\n\n");
+    $("facts").textContent = text ? `${text}\n\n${r.facts}\ncode ${r.tree}` : `code ${r.tree}`;
   }
   const node = Object.values(r.passes || {}).map((p) => p.node).find(Boolean);
   const b = r.before;

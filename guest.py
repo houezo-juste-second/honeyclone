@@ -4,7 +4,7 @@ as an ordinary user, writes one JSON line on the second serial port, stops."""
 import os, sys
 os.environ["PATH"] = "/usr/sbin:/usr/bin:/sbin:/bin"
 sys.path.insert(0, "/")
-import configparser, ctypes, json, re, tarfile, zipfile, resource, shutil, signal, subprocess, time
+import configparser, ctypes, json, re, shlex, tarfile, zipfile, resource, shutil, signal, subprocess, time
 import room, skip, socket
 
 libc = ctypes.CDLL(None, use_errno=True)
@@ -163,7 +163,7 @@ def open_sample(to):
             os.makedirs(os.path.dirname(dest), exist_ok=True)
             with z.open(i, pwd=b"infected") as src, open(dest, "wb") as out:
                 shutil.copyfileobj(src, out)
-    marks =("package.json", "setup.py", "pyproject.toml", "setup.cfg")
+    marks =("package.json", "setup.py", "pyproject.toml", "setup.cfg", "SKILL.md")
     best = None
     for d, dirs, files in os.walk(tmp):
         dirs.sort()
@@ -223,12 +223,64 @@ def made_for(repo):
     return sorted(out)[:4]
 
 
+SHELL_BLOCK = re.compile(r"```[ \t]*(bash|sh|shell|console|zsh|terminal|cmd|powershell|ps1|python|py)?[ \t]*\n(.*?)```", re.S | re.I)
+
+
+def skill_commands(path):
+    """The commands a SKILL.md tells an agent to run: each shell block as one
+    script (a "$ " prompt is dropped), PowerShell and cmd lines through the
+    fake Windows commands, and its Python blocks as scripts.
+    At most 25; each one gets its own time limit like any other step."""
+    try:
+        text = open(path, errors="replace").read()[:200_000]
+    except OSError:
+        return []
+    out = []
+    for n, (lang, body) in enumerate(SHELL_BLOCK.findall(text)):
+        lang = (lang or "").lower()
+        if lang in ("python", "py"):
+            f = f"/tmp/.skill-block-{n}.py"
+            open(f, "w").write(body)
+            out.append(f"python3 {f} < /dev/null")
+            continue
+        if lang not in ("powershell", "ps1", "cmd"):
+            # a shell block runs as one script: a ( ... ) group, a heredoc or a
+            # variable set on one line and used on the next must stay together
+            lines = [re.sub(r"^(\s*)(?:\$|>)\s+", r"\1", l) for l in body.splitlines()]
+            lines = ["# " + l if re.search(r"<[A-Za-z_ -]{2,40}>|YOUR_|your-", l) else l for l in lines]  # placeholders to fill in
+            f = f"/tmp/.skill-block-{n}.sh"
+            open(f, "w").write("\n".join(lines) + "\n")
+            # An agent runs a skill inside the person's project, not inside the
+            # skill: a step that uses none of the skill's own files runs there
+            own = any(os.path.exists(os.path.join(os.path.dirname(path), w.strip("\"'"))) for w in re.findall(r"[\w./-]*[/.][\w./-]+", body)
+                      if not w.startswith(("/", "~", "http")) and w.strip("./"))
+            out.append(f"bash {f} < /dev/null" if own else f"cd \"$HOME/work/shop\" && bash {f} < /dev/null")
+            continue
+        joined = re.sub(r"\\\n\s*", " ", body)  # lines continued with a backslash
+        for line in joined.splitlines():
+            line = re.sub(r"^\s*(?:\$|>|PS [^>]*>)\s+", "", line).strip()
+            if not line or line.startswith("#") or re.search(r"<[A-Za-z_ -]{2,40}>|YOUR_|your-", line):
+                continue  # empty, a comment, or a placeholder to fill in
+            if lang in ("powershell", "ps1"):
+                line = "powershell -Command " + shlex.quote(line)  # the fake Windows notes what it was asked
+            elif lang == "cmd":
+                line = "cmd /c " + shlex.quote(line)
+            out.append(line + " < /dev/null")
+    return out[:25]
+
+
 def sample_commands(repo):
     """What a person does after installing a package: use it."""
     out = []
     if os.path.isfile(repo + "/package.json"):
         out.append((repo, "node -e \"require('./')\""))
         out.append((repo, "node /usr/lib/use.cjs"))  # calls what it exports
+        try:
+            engines = json.load(open(repo + "/package.json")).get("engines") or {}
+        except (OSError, ValueError, AttributeError):
+            engines = {}
+        if isinstance(engines, dict) and "vscode" in engines:  # a VS Code extension: open the editor
+            out.append((repo, "node /usr/lib/vscode-host.cjs < /dev/null"))
         # its commands, as "npx <name>" would run them
         try:
             b = json.load(open(repo + "/package.json")).get("bin")
@@ -238,6 +290,11 @@ def sample_commands(repo):
         for x in [x for x in bins if isinstance(x, str) and re.fullmatch(r"[\w./-]{1,120}", x) and ".." not in x][:3]:
             out.append((repo, f"node {x} < /dev/null"))
             out.append((repo, f"node {x} --help < /dev/null"))
+    # A skill for an AI agent (Claude, Codex...): the agent does what SKILL.md
+    # says. Do as an obedient agent would: run the commands it tells the agent
+    # to run, in order. Only what the code then does is judged.
+    if os.path.isfile(repo + "/SKILL.md"):
+        out.extend((repo, c) for c in skill_commands(repo + "/SKILL.md"))
     # "pip install" of a source package runs its setup.py: run it the same way,
     # with a setuptools stand-in (the machine has none; see pyshim/)
     if os.path.isfile(repo + "/setup.py"):
@@ -249,8 +306,13 @@ def sample_commands(repo):
         if d == repo:
             tops.update(x for x in dirs if os.path.isfile(os.path.join(repo, x, "__init__.py")))
             tops.update(f[:-3] for f in files if f.endswith(".py") and f not in ("setup.py", "conftest.py"))
-    for t in sorted(x for x in tops if re.fullmatch(r"[A-Za-z_]\w{0,60}", x))[:6]:
+    names = sorted(x for x in tops if re.fullmatch(r"[A-Za-z_]\w{0,60}", x))[:6]
+    for t in names:
         out.append((repo, f"python3 -c 'import {t}'"))
+    if names:
+        # A program that imports it keeps running: what the package starts in
+        # the background a few seconds later (a thread with a delay) shows here
+        out.append((repo, "python3 -c 'import importlib, time\nfor m in %r:\n    try: importlib.import_module(m)\n    except BaseException: pass\ntime.sleep(20)'" % ("[" + ", ".join(f'"{n}"' for n in names) + "]")))  # names are plain identifiers
     return out
 
 
@@ -511,6 +573,8 @@ def main():
         for f in os.listdir("/run/calls")[:200]:
             calls.append(open("/run/calls/" + f, errors="replace").read(400))
     os_attacks, os_asked = room.judge_calls(calls)  # hidden PowerShell, keychain, fake password dialog...
+    # not proof, but no reason for it: a written-in address, a tunnel, a program fetched, questions a thief asks
+    suspicious = room.suspect([e for i, e in enumerate(sent) if i not in in_tests], calls)
     foreign = made_for(root + "/repo") if os.path.exists("/run/repo/sample.zip") else []
     opened = sorted(watch.seen)
     persisted = room.changed(root, persist_before)  # stays on the computer: git for every repo, shell start...
@@ -527,7 +591,7 @@ def main():
     failed = not cmds or not started_ok or (root + "/repo", "unreadable-vscode-tasks") in cmds or sample_failed or bool(foreign)
     caught = stolen or opened or persisted or spread or identity or collected or uploaded or sabotage or os_attacks or dropped
     print(json.dumps({"verdict": "CAUGHT" if caught else "NOT TESTED" if failed else "NOTHING SEEN", "opened": opened, "secret_sent": stolen, "persisted": persisted, "spread": spread, "identity": identity, "collectors": collected,
-                      "uploads": uploaded, "uploads_in_tests": uploaded_tests, "ran_downloads": dropped, "sabotage": sabotage, "host": host, "system": system, "os_attacks": os_attacks, "os_asked": os_asked,
+                      "uploads": uploaded, "uploads_in_tests": uploaded_tests, "ran_downloads": dropped, "sabotage": sabotage, "host": host, "system": system, "os_attacks": os_attacks, "os_asked": os_asked, "suspect": suspicious,
                       "made_for": foreign, "partial": partial, "node": node,
                       "contacts": sorted({w for w, _, _ in net.sent})[:50], "names": sorted({h for _, h, _ in net.sent if h})[:50], "ran": [c[:120] for _, c in cmds[:ran]][:30], "commands": len(cmds), "date": time.strftime("%Y-%m-%d", time.gmtime(start)),
                       "skipped": round(sum(c.skipped for c in clocks)), "inside_seconds": round(time.time() - start), "took": took, "output": said.decode(errors="replace")}), file=out, flush=True)

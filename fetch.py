@@ -21,6 +21,14 @@ CACHE = os.path.expanduser("~/.baitroom-cache")
 PROGRESS = {"fn": None}  # set by bring(): called as fn(done, total)
 
 
+def node_bin():
+    """The folder of this computer's Node (and npm): HC_NODE20, else the one in PATH."""
+    for n in (os.environ.get("HC_NODE20"), os.path.expanduser("~/.nvm/versions/node/v20.20.2/bin/node"), shutil.which("node")):
+        if n and os.path.exists(os.path.expanduser(n)):
+            return os.path.dirname(os.path.expanduser(n))  # npm sits next to node
+    raise Refused("Node is not installed on this computer: it is needed to list npm packages")
+
+
 def cached(kind, key, url, most, check):
     """Downloads a package once and keeps it. The fingerprint is checked again
     each time, so a changed file in the cache is never used."""
@@ -273,7 +281,7 @@ def lock_from(pkg, more=()):
     d = tempfile.mkdtemp()
     try:
         json.dump({"name": "x", "version": "1.0.0", "dependencies": deps}, open(d + "/package.json", "w"))
-        node = os.path.expanduser("~/.nvm/versions/node/v20.20.2/bin")
+        node = node_bin()
         # A lasting npm cache: package descriptions are fetched once, not for
         # every scan (45 s -> a few seconds). Only descriptions land there.
         # One cache per day, so new versions are seen by tomorrow at the latest.

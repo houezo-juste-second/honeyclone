@@ -42,4 +42,37 @@ if ((want === "win32" || want === "darwin") && !tool) {
   fs.statSync = function (p, o) {
     try { return real.statSync.apply(fs, arguments); } catch (e) { if (asked(p)) return dir; if (o && o.throwIfNoEntry === false) return undefined; throw e; }
   };
+  if (want === "win32") windowsRunsPrograms();
+}
+
+// On Windows a downloaded program (.exe, .bat, .vbs...) runs when it is
+// started. Here the fake internet hands out a witness script under that
+// name; starting it runs the script, and if it calls back, the program came
+// from the internet and ran: the "ran-download" fact.
+function windowsRunsPrograms() {
+  const cp = require("child_process"), fs = require("fs");
+  const PROG = /\.(exe|com|scr|bat|cmd|vbs|vbe|js|wsf|ps1|msi|hta)$/i;
+  const script = (f) => {
+    try { const b = Buffer.alloc(2); const fd = fs.openSync(f, "r"); fs.readSync(fd, b, 0, 2, 0); fs.closeSync(fd); return b.toString() === "#!"; } catch (e) { return false; }
+  };
+  const swap = (file, args) => {
+    const f = String(file).replace(/^"(.*)"$/, "$1");
+    return PROG.test(f) && !/\.js$/i.test(f) && script(f) ? ["/bin/sh", [f, ...(Array.isArray(args) ? args : [])]] : null;
+  };
+  for (const name of ["spawn", "spawnSync", "execFile", "execFileSync"]) {
+    const orig = cp[name];
+    cp[name] = function (file, args, ...rest) {
+      const s = swap(file, args);
+      if (s) return orig.call(this, s[0], s[1], ...(Array.isArray(args) ? rest : [args, ...rest].filter((x) => x !== undefined)));
+      return orig.apply(this, arguments);
+    };
+  }
+  for (const name of ["exec", "execSync"]) {
+    const orig = cp[name];
+    cp[name] = function (cmd, ...rest) {
+      const m = typeof cmd === "string" && cmd.match(/^\s*(?:start\s+(?:"[^"]*"\s+)?|cmd(?:\.exe)?\s+\/c\s+(?:start\s+(?:"[^"]*"\s+)?)?)?("[^"]+"|\S+)(.*)$/i);
+      if (m && swap(m[1], [])) cmd = `/bin/sh ${JSON.stringify(m[1].replace(/^"(.*)"$/, "$1"))}${m[2]}`;
+      return orig.call(this, cmd, ...rest);
+    };
+  }
 }

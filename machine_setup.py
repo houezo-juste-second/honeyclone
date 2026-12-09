@@ -1,0 +1,207 @@
+"""Gets this computer ready for Honeyclone, in one command:
+
+    python3 honeyclone.py setup              # check, get the machine, give it its own keys
+    python3 honeyclone.py setup --scanner    # also install GuardDog (free) for the reading step
+    python3 honeyclone.py setup --build      # build the machine here instead of downloading it
+    python3 honeyclone.py setup --git-guard  # also: `git clone` tests the project first (bash, zsh)
+    python3 honeyclone.py setup --git-guard-off
+
+1. Checks what the computer needs: Linux or WSL 2, KVM, QEMU, squashfs-tools.
+   What is missing is named, with the command that installs it: nothing is
+   installed as root behind your back.
+2. Downloads the ready-made machine from the Honeyclone release named in
+   machine.json and checks its SHA-256 fingerprint. A file that does not
+   match is deleted, never used.
+3. Gives the machine its own keys: the certificate authority of its fake
+   internet is made again on this computer, so no two copies share it and
+   malware cannot learn it from the published file.
+4. Puts a `honeyclone` command in ~/.local/bin.
+"""
+import hashlib, json, os, platform, re, shutil, subprocess, sys, tempfile, urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+NEEDED = {"qemu-system-x86_64": "qemu-system-x86", "mksquashfs": "squashfs-tools", "unsquashfs": "squashfs-tools",
+          "openssl": "openssl", "git": "git", "file": "file"}
+DONE = ".keys-made-here"
+
+
+def say(s):
+    print(s, flush=True)
+
+
+def check():
+    """What this computer lacks, as plain sentences (empty: ready)."""
+    lack = []
+    if platform.system() != "Linux":
+        system = platform.system()
+        return [f"Honeyclone runs on Linux. On Windows, use WSL 2 (wsl --install), then run this in Ubuntu."
+                if system == "Windows" else f"{system} is not supported yet: the machine needs Linux on x86-64 (WSL 2 on Windows)."]
+    if platform.machine() not in ("x86_64", "AMD64"):
+        lack.append(f"the machine is built for x86-64; this computer is {platform.machine()}")
+    if not os.path.exists("/dev/kvm"):
+        lack.append("no /dev/kvm: turn on virtualization (VT-x / AMD-V) in the BIOS; on WSL 2, nested virtualization must be on")
+    elif not os.access("/dev/kvm", os.R_OK | os.W_OK):
+        lack.append("/dev/kvm is there but not usable by you: sudo usermod -aG kvm $USER, then open a new terminal")
+    missing = sorted({pkg for tool, pkg in NEEDED.items() if not shutil.which(tool)})
+    if missing:
+        lack.append("missing tools: sudo apt-get install -y " + " ".join(missing))
+    if not (os.environ.get("HC_NODE20") or shutil.which("node")):
+        lack.append("Node is not installed: it lists a project's npm packages (any Node 20 or newer)")
+    return lack
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def download(url, to, size):
+    """Into to.part, then renamed: a cut download never looks finished."""
+    part = to + ".part"
+    req = urllib.request.Request(url, headers={"User-Agent": "honeyclone-setup"})
+    with urllib.request.urlopen(req, timeout=60) as r, open(part, "wb") as f:
+        got, shown = 0, -1
+        while block := r.read(1 << 20):
+            f.write(block)
+            got += len(block)
+            if size and got * 10 // size != shown:
+                shown = got * 10 // size
+                say(f"  {got >> 20} of {size >> 20} MB")
+    os.replace(part, to)
+
+
+def get_machine(vm_dir, spec):
+    """The ready-made machine, checked against machine.json. True when in place."""
+    disk = os.path.join(vm_dir, "root.sq")
+    want = spec.get("root.sq") or {}
+    url = os.environ.get("HC_IMAGE_URL") or want.get("url")
+    if not url or not want.get("sha256"):
+        say("No ready-made machine is published yet. Build it here: python3 honeyclone.py setup --build")
+        return False
+    if os.path.exists(os.path.join(vm_dir, DONE)) and os.path.exists(disk):
+        say("The machine is already here, with its own keys.")
+        return True
+    say(f"Downloading the machine ({want.get('size', 0) >> 20} MB)...")
+    download(url, disk, want.get("size", 0))
+    got = sha256(disk)
+    if got != want["sha256"]:
+        os.remove(disk)
+        say(f"The file does not match its fingerprint (got {got[:16]}..., want {want['sha256'][:16]}...). Deleted, not used.")
+        return False
+    say("Fingerprint checked: it is the published machine.")
+    return True
+
+
+def new_keys(vm_dir):
+    """The fake internet's certificate authority, made again here. The read-only
+    image is unpacked, given new keys, and packed again (about a minute)."""
+    disk = os.path.join(vm_dir, "root.sq")
+    need = os.path.getsize(disk) * 4
+    if shutil.disk_usage(vm_dir).free < need:
+        raise SystemExit(f"Not enough free disk space to give the machine its own keys: {need >> 20} MB needed.")
+    say("Giving the machine its own keys...")
+    work = tempfile.mkdtemp(dir=vm_dir)
+    try:
+        st = os.path.join(work, "root")
+        subprocess.run(["unsquashfs", "-q", "-n", "-d", st, disk], check=True, stdout=subprocess.DEVNULL)
+        hc = os.path.join(st, "etc/hc")
+        subj = subprocess.run(["openssl", "x509", "-noout", "-subject", "-nameopt", "compat", "-in", f"{hc}/ca.pem"],
+                              capture_output=True, text=True, check=True).stdout.strip().removeprefix("subject=")
+        for k in ("ca.key", "ca.pem", "leaf.key"):
+            os.remove(f"{hc}/{k}")
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "3650", "-subj", subj,
+                        "-keyout", f"{hc}/ca.key", "-out", f"{hc}/ca.pem"], check=True, capture_output=True)
+        subprocess.run(["openssl", "genrsa", "-out", f"{hc}/leaf.key", "2048"], check=True, capture_output=True)
+        for k in ("ca.key", "leaf.key"):
+            os.chmod(f"{hc}/{k}", 0o600)
+        shutil.copy(f"{hc}/ca.pem", os.path.join(st, "etc/ssl/certs/ca-certificates.crt"))
+        new = os.path.join(work, "root.sq")
+        subprocess.run(["mksquashfs", st, new, "-noappend", "-all-root", "-quiet", "-comp", "gzip"], check=True, stdout=subprocess.DEVNULL)
+        os.replace(new, disk)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    open(os.path.join(vm_dir, DONE), "w").write("the certificate authority of this machine was made on this computer\n")
+
+
+def scanner():
+    """GuardDog (Datadog, free, Apache 2.0) in its own folder, ~/gd."""
+    venv = os.path.expanduser("~/gd")
+    if os.path.exists(f"{venv}/bin/guarddog"):
+        say("GuardDog is already installed.")
+        return
+    say("Installing GuardDog in ~/gd...")
+    if subprocess.run([sys.executable, "-m", "venv", venv]).returncode:
+        raise SystemExit("python3 -m venv failed: sudo apt-get install -y python3-venv, then try again.")
+    subprocess.run([f"{venv}/bin/pip", "install", "-q", "guarddog"], check=True)
+
+
+def command():
+    """A `honeyclone` command, so the tool runs from any folder."""
+    bin_dir = os.path.expanduser("~/.local/bin")
+    os.makedirs(bin_dir, exist_ok=True)
+    path = os.path.join(bin_dir, "honeyclone")
+    open(path, "w").write(f'#!/bin/sh\nexec python3 "{HERE}/honeyclone.py" "$@"\n')
+    os.chmod(path, 0o755)
+    say(f"Command ready: honeyclone <link or folder>" + ("" if bin_dir in os.environ.get("PATH", "").split(":") else f"  (add {bin_dir} to your PATH)"))
+
+
+GUARD = ("# >>> honeyclone git guard >>>", "# <<< honeyclone git guard <<<")
+
+
+def git_guard(on=True):
+    """git clone tested first, in bash and zsh (a function: scripts are not affected).
+    Between the two marker lines only, so it can be removed cleanly."""
+    func = f'git() {{ if [ "$1" = clone ]; then shift; python3 "{HERE}/honeyclone.py" clone "$@"; else command git "$@"; fi; }}'
+    for rc in ("~/.bashrc", "~/.zshrc"):
+        path = os.path.expanduser(rc)
+        if not os.path.exists(path) and not (on and rc == "~/.bashrc"):
+            continue
+        text = open(path).read() if os.path.exists(path) else ""
+        text = re.sub(re.escape(GUARD[0]) + r".*?" + re.escape(GUARD[1]) + r"\n?", "", text, flags=re.S)
+        if on:
+            text = text.rstrip("\n") + f"\n{GUARD[0]}\n# git clone is tested by Honeyclone first. Skip it once: command git clone ...\n{func}\n{GUARD[1]}\n"
+        open(path, "w").write(text)
+        say(f"{'Guard on' if on else 'Guard removed'} in {rc}" + (" (open a new terminal)" if on else ""))
+    if on:
+        say("On Windows (PowerShell), add this line to your profile (notepad $PROFILE):")
+        say(f"  . \"{HERE.replace('/mnt/c/', 'C:/')}/tools/guard/git-guard.ps1\"")
+
+
+def main(args):
+    if "--git-guard-off" in args:
+        git_guard(False)
+        return 0
+    import vm
+    lack = check()
+    if lack:
+        say("This computer is not ready yet:")
+        for x in lack:
+            say("  - " + x)
+        return 1
+    say("Computer ready: Linux, KVM, QEMU, squashfs-tools, Node.")
+    os.makedirs(vm.VM_DIR, exist_ok=True)
+    if "--build" in args:
+        vm.build()
+        open(os.path.join(vm.VM_DIR, DONE), "w").write("built on this computer\n")
+    else:
+        spec = json.load(open(os.path.join(HERE, "machine.json")))
+        if not get_machine(vm.VM_DIR, spec):
+            return 1
+        if not os.path.exists(os.path.join(vm.VM_DIR, DONE)):
+            new_keys(vm.VM_DIR)
+        shutil.copy(os.path.join(HERE, "tools/ci/kernel"), vm.KERNEL)  # the kernel it boots on (GPL, see tools/ci/KERNEL-NOTICE.md)
+        os.chmod(vm.KERNEL, 0o644)
+    if "--scanner" in args:
+        scanner()
+    command()
+    if "--git-guard" in args:
+        git_guard()
+    say("Done. Try it: honeyclone https://github.com/<name>/<project>")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

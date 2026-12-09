@@ -1,0 +1,4 @@
+{
+  "about": "The ready-made sealed machine that 'python3 honeyclone.py setup' downloads. Written by tools/release/image.sh. Empty until a release is published.",
+  "root.sq": {}
+}
