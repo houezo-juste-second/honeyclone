@@ -564,6 +564,7 @@ def main():
     sent = list(net.sent)
     in_tests = {i for a, b, t in windows if t for i in range(a, b)}
     uploaded = room.uploads([e for i, e in enumerate(sent) if i not in in_tests])  # data carried out by installing or loading it
+    stats, uploaded = room.telemetry(uploaded)  # only usage statistics: a sign, not a theft
     uploaded_tests = sorted(set(room.uploads([e for i, e in enumerate(sent) if i in in_tests])) - set(uploaded))
     # code downloaded and run outside tests: the witness script called back
     dropped = room.ran_downloads([e for i, e in enumerate(sent) if i not in in_tests], net.token, net.served)
@@ -574,7 +575,7 @@ def main():
             calls.append(open("/run/calls/" + f, errors="replace").read(400))
     os_attacks, os_asked = room.judge_calls(calls)  # hidden PowerShell, keychain, fake password dialog...
     # not proof, but no reason for it: a written-in address, a tunnel, a program fetched, questions a thief asks
-    suspicious = room.suspect([e for i, e in enumerate(sent) if i not in in_tests], calls)
+    suspicious = room.suspect([e for i, e in enumerate(sent) if i not in in_tests], calls) + ["telemetry:" + d for d in stats]
     foreign = made_for(root + "/repo") if os.path.exists("/run/repo/sample.zip") else []
     opened = sorted(watch.seen)
     persisted = room.changed(root, persist_before)  # stays on the computer: git for every repo, shell start...

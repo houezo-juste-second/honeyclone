@@ -48,7 +48,7 @@ SIGN = {"install-runs": "its install hook ({}) downloads or runs code from the i
         "starts-with-system": "sets something to start with the computer ({})", "chat-webhook": "holds a {} bot address, often used to receive stolen data",
         "shady-host": "contacts {}, a throwaway host, tunnel or paste site", "ip-lookup": "asks {} where the computer is, as stealers do first",
         "raw-ip": "calls an address written in the code: {}", "gets-program": "names a Windows program to download ({})", "got-program": "downloaded a program from {}",
-        "recon": "asked the system '{}', what a thief checks first", "scanner": "GuardDog scanner: {}"}
+        "recon": "asked the system '{}', what a thief checks first", "telemetry": "sends usage statistics to {} while installing or loading", "scanner": "GuardDog scanner: {}"}
 
 
 def signs(facts):

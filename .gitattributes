@@ -1,0 +1,3 @@
+# Linux line endings everywhere: the machine runs these files (a Windows line
+# ending after #!/usr/bin/python3 stops it at boot)
+* text=auto eol=lf

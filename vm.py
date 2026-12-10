@@ -18,6 +18,13 @@ NODES = {20: os.environ.get("HC_NODE20") or "~/.nvm/versions/node/v20.20.2/bin/n
          22: os.environ.get("HC_NODE22") or "~/tools/node-v22.23.5-linux-x64/bin/node"}
 
 
+def put(src, dst):
+    """A text file into the machine, with Linux line endings whatever the
+    checkout (Git for Windows may give CRLF: a script then cannot start)."""
+    open(dst, "wb").write(open(src, "rb").read().replace(b"\r\n", b"\n"))
+    shutil.copymode(src, dst)
+
+
 def build():
     d = os.path.dirname(DISK)
     os.makedirs(d, exist_ok=True)
@@ -45,11 +52,11 @@ def build():
     node = os.path.expanduser(NODES[max(NODES)])
     os.symlink(f"/usr/node/{max(NODES)}/bin/node", f"{st}/usr/bin/node")
     os.symlink("mawk", f"{st}/usr/bin/awk")
-    shutil.copy(f"{HERE}/unzip_shim.py", f"{st}/usr/bin/unzip")  # second stages often come as a ZIP
+    put(f"{HERE}/unzip_shim.py", f"{st}/usr/bin/unzip")  # second stages often come as a ZIP
     os.chmod(f"{st}/usr/bin/unzip", 0o755)
     # yarn and pnpm, any version: scripts go through npm (see pm_shim.py)
     for name in ("yarn", "yarnpkg", "pnpm"):
-        shutil.copy(f"{HERE}/pm_shim.py", f"{st}/usr/bin/{name}")
+        put(f"{HERE}/pm_shim.py", f"{st}/usr/bin/{name}")
         os.chmod(f"{st}/usr/bin/{name}", 0o755)
     # npm itself, for projects whose scripts call "npm run ..."
     shutil.copytree(os.path.dirname(node) + "/../lib/node_modules/npm", f"{st}/usr/lib/node_modules/npm", symlinks=True)
@@ -57,19 +64,19 @@ def build():
         open(f"{st}/usr/bin/{name}", "w").write("#!/bin/sh\nexec node /usr/lib/node_modules/npm/bin/" + cli + ' --offline "$@"\n')
         os.chmod(f"{st}/usr/bin/{name}", 0o755)
     libs.update(re.findall(r"(/\S+\.so\S*)", subprocess.run(["ldd", node], capture_output=True, text=True).stdout))
-    shutil.copy(f"{HERE}/clock.cjs", f"{st}/usr/lib/clock.cjs")
-    shutil.copy(f"{HERE}/use.cjs", f"{st}/usr/lib/use.cjs")  # calls what a package exports
-    shutil.copy(f"{HERE}/vscode-host.cjs", f"{st}/usr/lib/vscode-host.cjs")  # starts a VS Code extension as the editor does
+    put(f"{HERE}/clock.cjs", f"{st}/usr/lib/clock.cjs")
+    put(f"{HERE}/use.cjs", f"{st}/usr/lib/use.cjs")  # calls what a package exports
+    put(f"{HERE}/vscode-host.cjs", f"{st}/usr/lib/vscode-host.cjs")  # starts a VS Code extension as the editor does
     shutil.copytree(f"{HERE}/pyshim", f"{st}/usr/lib/hcpy", ignore=shutil.ignore_patterns("__pycache__"))  # setuptools stand-in for setup.py
     # The Windows and Mac passes: what scripts are told about the system, and the
     # system commands they call (osfake/)
     import room
     os.makedirs(f"{st}/usr/lib/node", exist_ok=True)
-    shutil.copy(f"{HERE}/osfake/env.cjs", f"{st}/usr/lib/node/env.cjs")
+    put(f"{HERE}/osfake/env.cjs", f"{st}/usr/lib/node/env.cjs")
     os.makedirs(f"{st}/usr/lib/hcos", exist_ok=True)
-    shutil.copy(f"{HERE}/osfake/sitecustomize.py", f"{st}/usr/lib/hcos/sitecustomize.py")
+    put(f"{HERE}/osfake/sitecustomize.py", f"{st}/usr/lib/hcos/sitecustomize.py")
     os.makedirs(f"{st}/usr/lib/hcshims", exist_ok=True)
-    shutil.copy(f"{HERE}/osfake/shim.sh", f"{st}/usr/lib/hcshims/.shim")
+    put(f"{HERE}/osfake/shim.sh", f"{st}/usr/lib/hcshims/.shim")
     os.chmod(f"{st}/usr/lib/hcshims/.shim", 0o755)
     for name in room.SHIMS:
         os.symlink(".shim", f"{st}/usr/lib/hcshims/{name}")
@@ -143,7 +150,7 @@ def build():
     for a in (["build"], ["vet"]) if os.path.isdir(f"{goroot}/bin") else ():
         subprocess.run(["go"] + a + ["net/http", "testing", "os/exec", "encoding/json", "crypto/tls", "flag", "log", "testing/internal/testdeps"], env=go, cwd=st, check=True)
     for f in ("guest.py", "room.py", "skip.py"):
-        shutil.copy(f"{HERE}/{f}", st)
+        put(f"{HERE}/{f}", f"{st}/{f}")
     os.chmod(f"{st}/guest.py", 0o755)
     open(f"{st}/etc/resolv.conf", "w").write("nameserver 10.66.0.1\n")
     open(f"{st}/etc/passwd", "w").write("root:x:0:0::/:/bin/sh\nawa:x:1000:1000::/home/awa:/bin/sh\n")

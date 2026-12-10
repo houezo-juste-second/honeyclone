@@ -35,6 +35,7 @@ const SIGN = {
   "got-program": (d) => `downloaded a program from ${d}`,
   recon: (d) => `asked the system '${d}', what a thief checks first`,
   scanner: (d) => `GuardDog scanner: ${d}`,
+  telemetry: (d) => `sends usage statistics to ${d} while installing or loading`,
 };
 const plainSigns = (list) => (list || []).map((f) => { const i = f.indexOf(":"); const k = i < 0 ? f : f.slice(0, i); return SIGN[k] ? SIGN[k](i < 0 ? "" : f.slice(i + 1)) : f; });
 // The facts of a verdict, as plain sentences. A fact is "kind:detail", for

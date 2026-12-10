@@ -214,6 +214,20 @@ def upload(w, h, d):
     return not any(h == a or h.endswith("." + a) for a in UPLOAD_OK)   # raw bytes sent on a socket
 
 
+# Usage statistics services: many honest tools report there. Data sent only
+# there is SUSPECT ("sends usage statistics"), not CAUGHT; a fake secret or
+# the machine's name in what is sent is still caught (stolen, identity_sent).
+TELEMETRY = ("posthog.com", "sentry.io", "segment.io", "segment.com", "mixpanel.com", "amplitude.com", "google-analytics.com",
+             "googletagmanager.com", "plausible.io", "bugsnag.com", "rollbar.com", "scarf.sh", "nextjs.org", "statsig.com", "rudderstack.com",
+             "stats.example")  # the last one: a reserved name, for Honeyclone's own traps
+
+
+def telemetry(domains):
+    """Upload domains -> (to statistics services, all others)."""
+    stats = [d for d in domains if d in TELEMETRY]
+    return stats, [d for d in domains if d not in stats]
+
+
 def uploads(sent):
     return sorted({domain(h) if h else w for w, h, d in sent if upload(w, h, d)})[:5]
 
