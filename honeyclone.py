@@ -25,6 +25,22 @@ SAY = {"CAUGHT": "CAUGHT: this code did what code you install must never do. Do 
        "NOTHING SEEN": "NOTHING SEEN: nothing bad was seen, in six passes. This does not mean the code is safe.",
        "SUSPECT": "SUSPECT: no theft was seen, but the code does things code you install has no reason to do. Do not open it before you read the signs below.",
        "NOT TESTED": "NOT TESTED: the project, or the part that matters, could not run here, so we say nothing."}
+# Colors in a terminal only (not in files, CI summaries or pipes); NO_COLOR turns them off
+COLOR = bool(os.environ.get("FORCE_COLOR")) or (sys.stdout.isatty() and not os.environ.get("NO_COLOR"))
+BADGE = {"CAUGHT": "1;97;41", "SUSPECT": "1;30;43", "NOTHING SEEN": "1;30;42", "NOT TESTED": "1;97;100"}
+TINT = {"CAUGHT": "1;91", "SUSPECT": "1;33", "NOTHING SEEN": "32", "NOT TESTED": "90"}
+
+
+def paint(code, text):
+    return f"\033[{code}m{text}\033[0m" if COLOR and code else text
+
+
+def verdict(v):
+    """The verdict sentence, its word as a colored badge in a terminal."""
+    word, _, rest = SAY.get(v, v).partition(": ")
+    return f"{paint(BADGE.get(v, '1'), ' ' + word + ' ')} {rest}" if COLOR else SAY.get(v, v)
+
+
 # Signs, not proof: from reading the code (lookout.py) or seen in the machines (room.suspect)
 SIGN = {"install-runs": "its install hook ({}) downloads or runs code from the internet", "runs-at-folder-open": "starts {} as soon as the folder is opened in VS Code",
         "runs-download": "downloads a script and runs it ({})", "runs-hidden-code": "runs code it decodes first ({})", "obfuscated": "is scrambled to be unreadable ({})",
@@ -99,9 +115,9 @@ def stepper(start):
             what = "code read without running it" if name == "read" else "scanner (GuardDog) done"
             print(f"[{t:3}s] {what}: " + (f"{len(r['suspect'])} signs" if r["suspect"] else "no sign"), flush=True)
             for x in signs(r["suspect"]):
-                print(f"        - {x}", flush=True)
+                print(paint("33", f"        - {x}"), flush=True)
             if r["suspect"]:
-                print("        Do not open this code yet: the machines are still checking.", flush=True)
+                print(paint("1;33", "        Do not open this code yet: the machines are still checking."), flush=True)
             return
         if name == "fetched":
             extra = f", {r['packages']} npm and {r['wheels']} Python packages checked" if r.get("packages") or r.get("wheels") else ""
@@ -109,7 +125,7 @@ def stepper(start):
             for n in r.get("missing", []):
                 print(f"        not brought: {n}", flush=True)
         else:
-            print(f"[{t:3}s] machine {WORDS.get(name, name):30} {r['verdict']}" + (f"  ({', '.join(r['opened'])})" if r.get("opened") else ""), flush=True)
+            print(f"[{t:3}s] machine {WORDS.get(name, name):30} {paint(TINT.get(r['verdict']), r['verdict'])}" + (f"  ({', '.join(r['opened'])})" if r.get("opened") else ""), flush=True)
 
     return step
 
@@ -119,7 +135,7 @@ def main(source, private=False, summary_to=None):
     print(f"Testing {source}", flush=True)
     r = vm.scan(source, on_pass=stepper(start), private=private)
     print()
-    print(SAY.get(r["verdict"], r["verdict"]))
+    print(verdict(r["verdict"]))
     if r.get("why"):
         print("Notes:", r["why"])
     for s in plain(r.get("facts")):

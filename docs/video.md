@@ -1,67 +1,52 @@
-# Demo video script (about 3 minutes; the hackathon limit wins if shorter)
+# Demo video: script and shot list (2:45; the hackathon limit wins if shorter)
 
-Record the screen at 1920x1080. Narration in English, slow and plain. Each scene says what is on screen, then the words.
+One idea, said three times: **git clone, tested first.** The viewer should
+remember a terminal refusing to clone a repo that tried to steal, and a chain
+that keeps the proof.
 
-## 1. The problem (0:00 to 0:25)
+- Screen 1920x1080, 30 or 60 fps. Narration in English, slow, plain.
+- Two sources only: the **title cards** (`docs/video/cards.html`, full screen,
+  arrow key for each step) and **Windows Terminal** (PowerShell), plus the
+  public site for the Gno scene.
+- Waits are sped up in editing, with a small `×8` label on screen: never hide
+  that a test takes time, never fake a result.
 
-Screen: a fake job offer message with "please clone and run our test task".
+## Scenes
 
-> A recruiter sends you a repo. You run npm install. Your SSH key and your wallet seed are gone. This is happening to developers right now, and antivirus does not see it, because it is just JavaScript.
-
-## 2. Test it in Honeyclone (0:25 to 1:15)
-
-Screen: the Honeyclone app at 127.0.0.1:8411. Paste the demo trap folder `~/br-demo/take-home-task` (made by `tools/demo.py`, harmless), click Test.
-
-> Honeyclone opens the repo in a throwaway machine with no network card. Its home folder is full of bait: an SSH key, a wallet seed, cloud keys, a browser login. All fake.
-
-Screen: the steps fill in; the sealed machine view shows the code.
-
-> Inside, it acts like an ordinary developer: install, test, start the server, VS Code tasks. JavaScript, Python, Go, C, Rust, Solidity. And it runs everything again at future dates, because some traps wait.
-
-Screen: the verdict turns to CAUGHT: read:.config/wallet/seed.txt.
-
-> Caught. This version read the wallet seed and tried to send it out. There is no "safe" answer, ever: only caught, nothing seen, or not tested.
-
-## 3. A normal project (1:15 to 1:35)
-
-Screen: test a real ordinary project (for example antirez/kilo). NOTHING SEEN.
-
-> An ordinary project compiles and passes its tests. Nothing seen, and no false alert.
-
-## 4. Real malware (1:35 to 2:00)
-
-Screen: the public site, the bars "90 real viruses caught", then the page Replay a catch with git-config-sync: four cells light up (cloud keys, browser logins, wallet seed, tokens).
-
-> We also ran 367 real malicious packages from npm and PyPI, only inside the sealed machine. 90 caught out of the 226 that could be judged. Every miss counts against us, and the page says why most are missed: they wait for orders from a server that is already dead.
-
-## 5. Three witnesses on Gno (2:00 to 2:40)
-
-Screen: the witness desk of the public site, Adena connected. Paste the line from "Copy for witnesses", click Lock my answer, Adena asks to sign.
-
-> One test is not proof. Witnesses of a circle test the same version on their own computers. Each one locks a sealed answer with a bond, so nobody can copy the others.
-
-Screen: open the answers, count them. The alert appears in red in Last alerts.
-
-> When three sealed answers match, the alert is written on Gno. No owner, no admin, nobody can erase it. A wrong alert can be challenged before three arbiters.
-
-## 6. Anyone can check (2:40 to 2:55)
-
-Screen: paste the GitHub link in "Ask the chain". The red Alert answer.
-
-> Before you open a repo, ask the chain. And other realms can refuse that code too: here, a hackathon desk refuses the project.
-
-Screen: gate realm refusing Submit ("blocked: a circle has an alert about this code").
-
-## 7. End (2:55 to 3:05)
-
-Screen: the site home.
-
-> Honeyclone. Test the code, not the person.
+| # | Time | Screen | Narration |
+|---|---|---|---|
+| 1 | 0:00-0:10 | **Card 1**: the recruiter's message, then "That repo is the attack." | *"Thanks for applying. Please clone our take-home task and run npm install." This message is how developers lose their keys and their wallets.* |
+| 2 | 0:10-0:40 | **Terminal.** Type `git clone C:\Users\Juste13\hc-demo\take-home-task`. Signs appear in yellow at 3 s and 8 s (keep real speed), machine runs (×8), red **CAUGHT** badge, 4 fake secrets listed, red **Not cloned.** | *I type git clone, like every day. Before anything lands on my disk, Honeyclone reads the code: two warning signs. Then it runs the project in a sealed machine full of fake secrets. Caught: it read the SSH key, the wallet seed, the cloud keys, and tried to send them out. And git refused to clone it.* |
+| 3 | 0:40-0:52 | **Card 2**: "Installing code runs it." | *Installing code runs it. Antivirus often sees plain JavaScript and stays quiet. So we don't guess from the code: we watch what it does.* |
+| 4 | 0:52-1:15 | **Card 3**, steps 0, 1, 2 one by one, then the three outcomes. | *Three layers. Has a circle of witnesses already caught this exact code on Gno? Then it's refused in one second. Next, we read it without running it: signs, never proof. Then the sealed machine: no network card, six passes, as if on Windows, as if on a Mac, and at dates in the future, because some traps wait.* |
+| 5 | 1:15-1:27 | **Card 4**: the honeycomb lights up. | *Inside lives a made-up developer, drawn again for every test, so malware can't learn what Honeyclone looks like. Every secret is fake. Touch one and send it out: caught.* |
+| 6 | 1:27-1:45 | **Terminal.** `git clone C:\Users\Juste13\hc-demo\pretty-logger`: yellow **SUSPECT**, the two signs, the question "Clone it anyway? [y/N]", answer `n`. Then cut to `git clone C:\Users\Juste13\hc-demo\invoice-utils` already finished: green **NOTHING SEEN**, "Cloned into invoice-utils". | *When nothing is stolen but the code still does strange things, you see why, and you decide. An ordinary library? Nothing seen, and git clones the exact commit that was tested. If the repo changes in between, the clone is dropped.* |
+| 7 | 1:45-2:00 | **Card 5**: the numbers count up. | *We ran real malicious packages from npm, PyPI and VS Code extensions, only inside the sealed machine. Most misses wait for orders from a server that is already dead, and we count every miss against us.* |
+| 8 | 2:00-2:30 | **Card 6**, then **the public site**: the alert in red in "Last alerts", then paste the repo link in "Ask the chain" -> red answer. | *One test is not proof. Witnesses test the same commit on their own computers and lock sealed answers with a bond. When three match, the alert is written on Gno: no owner, no admin, and it can be challenged. Before you clone, anyone can ask the chain.* |
+| 9 | 2:30-2:45 | **Card 7**: logo, "Test the code, not the person." | *Honeyclone. Free, on Linux and Windows. git clone, tested first.* |
 
 ## Before recording
 
-- The demo folders `~/br-demo/take-home-task` (trap) and `~/br-demo/clean-lib` (normal) are made by `tools/demo.py` when the app starts.
-- Use only harmless trap repos (they send fake secrets to 192.0.2.x, an address that exists nowhere).
-- Close other programs: the machine needs about 2 GB of memory.
-- Do every step once before recording, so the package cache is warm and the test is fast.
-- For scene 4, open `site/replay.html#git-config-sync`; it plays from the machine's own recording, no malware is involved.
+1. **Let the long test series finish first**, and close other programs: two machines need about 3 GB of memory.
+2. Update the numbers of card 5 (`RESULTS` at the bottom of `cards.html`) from the last full run.
+3. The demo repos, harmless (their "theft" goes to `*.example`, a name that exists nowhere):
+   `python tools/video_demo.py C:\Users\Juste13\hc-demo`
+   **Never run npm install in take-home-task.**
+4. A clean terminal:
+   - Windows Terminal, PowerShell, font size 22, dark theme, window maximized.
+   - `. "C:/Users/Juste13/honeyclone/tools/guard/git-guard.ps1"` then `cd $env:TEMP; mkdir demo-video; cd demo-video; cls`
+   - Optional short prompt: `function prompt { "PS> " }`
+5. Rehearse each clone once, so packages are cached and timings are steady; delete the cloned folders after.
+6. For scene 8, the demo circle on Onyx needs its witnesses and an alert. If it is not ready, record scene 8 on a local node (`bash tools/node.sh`, then `node tools/live.mjs`) and say "on a local Gno node" on screen.
+
+## Recording and editing (free tools)
+
+- **Record**: OBS Studio (free). Scene 1: display capture. Output 1920x1080, MP4, 30 fps.
+  Or Windows' own Snipping Tool video mode for single takes.
+- **Voice**: record it separately with a headset microphone, in a quiet room, sentence by sentence; redo any sentence you stumble on. Speak slower than feels natural.
+- **Edit**: Clipchamp (built into Windows 11, free) or DaVinci Resolve (free).
+  - Speed up only the machine waits, with a `×8` label.
+  - Auto-captions on (Clipchamp: "Captions"), checked by hand.
+  - Very quiet background music from a royalty-free library, or none.
+  - Zoom in (120 to 150%) on the terminal at the verdict lines of scenes 2 and 6.
+- **Check before sending**: watch it once with sound off (do the captions tell the story?), once on a phone (is the terminal text readable?).

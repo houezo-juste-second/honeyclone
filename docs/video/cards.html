@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Honeyclone: video cards</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+  /* Cards for the demo video. Open full screen (F11) at 1920x1080 and record.
+     Right arrow or space: next step / next card. Left arrow: back. 1-7: jump to a card. */
+  :root {
+    --honey: #ffb020; --honey-deep: #e89400; --ink: #14233a; --ink-2: #1c3150; --slate: #8a9bb3;
+    --paper: #f4f7fb; --alarm: #ff4d61; --sea: #3fcf9f; --wax: #fff1cc;
+    --wide: "Archivo", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #0d1828; overflow: hidden; }
+  body { display: grid; place-items: center; font-family: var(--wide); color: var(--paper); }
+  .stage { width: min(100vw, 177.78vh); aspect-ratio: 16 / 9; position: relative; background: var(--ink); overflow: hidden; font-size: min(1vw, 1.778vh); }
+  .card { position: absolute; inset: 0; padding: 7em 9em; display: none; flex-direction: column; justify-content: center; gap: 2.2em; }
+  .card.on { display: flex; }
+  h1, h2 { font-weight: 800; font-stretch: 112%; letter-spacing: -0.02em; line-height: 1.02; }
+  h1 { font-size: 7.4em; }
+  h2 { font-size: 5em; }
+  p { font-size: 2.2em; line-height: 1.45; color: #c9d4e3; max-width: 46ch; }
+  .mono { font-family: var(--mono); }
+  .step { opacity: 0; transform: translateY(0.6em); transition: opacity .5s ease, transform .5s ease; }
+  .step.seen { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) { .step { transition: none; transform: none; } }
+
+  /* 1. the message */
+  .bubble { align-self: flex-start; background: var(--paper); color: var(--ink); border-radius: 1.4em 1.4em 1.4em 0.3em; padding: 1.6em 2em; font-size: 2.3em; line-height: 1.45; max-width: 30em; box-shadow: 0 1.2em 3em #0006; }
+  .bubble small { display: block; font-size: 0.62em; color: #6a7a90; margin-bottom: 0.5em; }
+  .bubble code { font-family: var(--mono); background: #e6ecf3; padding: 0.05em 0.35em; border-radius: 0.25em; }
+  .punch { color: var(--alarm); }
+
+  /* 3. the layers */
+  .layers { display: grid; gap: 1.1em; }
+  .layer { display: grid; grid-template-columns: 3.4em 1fr 11em; align-items: center; gap: 1.6em; background: var(--ink-2); border-radius: 1em; padding: 1.3em 1.8em; }
+  .layer b { font-family: var(--mono); font-size: 2.4em; color: var(--honey); font-weight: 500; }
+  .layer div { font-size: 2.3em; font-weight: 600; }
+  .layer div span { display: block; font-size: 0.68em; font-weight: 400; color: var(--slate); margin-top: 0.25em; }
+  .layer i { font-style: normal; font-family: var(--mono); font-size: 1.8em; color: var(--slate); text-align: right; }
+  .outcomes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.1em; }
+  .out { border-radius: 1em; padding: 1.2em 1.5em; font-size: 1.9em; line-height: 1.35; }
+  .out strong { display: block; font-family: var(--mono); font-weight: 500; font-size: 0.85em; margin-bottom: 0.3em; white-space: nowrap; }
+  .out.caught { background: #4a1620; } .out.caught strong { color: var(--alarm); }
+  .out.ask { background: #4a3a10; } .out.ask strong { color: var(--honey); }
+  .out.ok { background: #123f36; } .out.ok strong { color: var(--sea); }
+
+  /* 4. the bait */
+  .comb { display: flex; gap: 0.8em; padding-bottom: 3.6em; }
+  .hex { flex: none; width: 8em; aspect-ratio: 1 / 1.1547; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); background: var(--ink-2); display: grid; place-items: center; text-align: center; padding: 1.6em; font-size: 1.15em; transition: background .4s ease, color .4s ease; }
+  .hex span { font-size: 1.3em; font-weight: 600; line-height: 1.2; }
+  .hex.lit { background: var(--honey); color: var(--ink); }
+  .hex:nth-child(even) { margin-top: 3.6em; }
+
+  /* 5. results */
+  .nums { display: grid; grid-template-columns: repeat(3, auto); gap: 2em 6em; justify-content: start; }
+  .num strong { display: block; font-size: 9em; font-weight: 800; font-stretch: 120%; line-height: 1; color: var(--honey); }
+  .num span { font-size: 2em; color: #c9d4e3; }
+  .note { font-size: 1.8em; color: var(--slate); max-width: 70ch; }
+
+  /* 6. witnesses */
+  .chain { display: flex; align-items: center; gap: 2.4em; }
+  .w { flex: none; width: 7em; aspect-ratio: 1 / 1.1547; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); background: var(--ink-2); display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; font-size: 1.9em; padding: 1em; }
+  .w small { display: block; font-family: var(--mono); font-size: 0.7em; color: var(--slate); margin-top: 0.3em; }
+  .arrow { font-size: 4em; color: var(--slate); }
+  .alert { flex: none; background: var(--alarm); color: #fff; border-radius: 1em; padding: 1.4em 1.8em; font-size: 2.1em; font-weight: 700; }
+  .alert small { display: block; white-space: nowrap; font-family: var(--mono); font-weight: 400; font-size: 0.6em; margin-top: 0.4em; opacity: 0.9; }
+
+  /* 7. end */
+  .end { align-items: flex-start; }
+  .logo { display: flex; align-items: center; gap: 0.35em; font-size: 8em; font-weight: 800; font-stretch: 112%; letter-spacing: -0.02em; }
+  .logo svg { width: 1.05em; height: 1.05em; color: var(--paper); }
+  .tag { font-family: var(--mono); font-size: 3em; color: var(--honey); }
+  .meta { font-family: var(--mono); font-size: 1.7em; color: var(--slate); }
+  .hint { position: fixed; right: 1em; bottom: 0.6em; font: 12px var(--mono); color: #4a5d78; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+
+  <section class="card" data-card="1">
+    <div class="bubble step"><small>Recruiter, 10:42</small>Thanks for applying! Before the call, please clone our take-home task and run <code>npm install</code>. Should take 2 hours.</div>
+    <h1 class="step">That repo <span class="punch">is the attack.</span></h1>
+  </section>
+
+  <section class="card" data-card="2">
+    <h2 class="step">Installing code runs it.</h2>
+    <p class="step">One <span class="mono">npm install</span> and a stranger's script can read your SSH keys, your wallet, your cloud keys, and send them away. Antivirus often sees plain JavaScript and stays quiet.</p>
+  </section>
+
+  <section class="card" data-card="3">
+    <h2 class="step">git clone, tested first.</h2>
+    <div class="layers">
+      <div class="layer step"><b>0</b><div>Already alerted on Gno?<span>Code a circle of witnesses has already caught is refused at once</span></div><i>1 s</i></div>
+      <div class="layer step"><b>1</b><div>Read it without running it<span>Our rules and Datadog's GuardDog. Signs, never proof</span></div><i>seconds</i></div>
+      <div class="layer step"><b>2</b><div>Run it in a sealed machine full of fake secrets<span>No network card. Six passes: today, Windows, Mac, dates ahead</span></div><i>minutes</i></div>
+    </div>
+    <div class="outcomes step">
+      <div class="out caught"><strong>CAUGHT</strong>Not cloned, unless you force it</div>
+      <div class="out ask"><strong>SUSPECT · NOT TESTED</strong>The reasons, then you decide</div>
+      <div class="out ok"><strong>NOTHING SEEN</strong>Cloned: the exact commit tested</div>
+    </div>
+  </section>
+
+  <section class="card" data-card="4">
+    <h2 class="step">A made-up developer,<br>drawn again for every test.</h2>
+    <div class="comb step" id="comb">
+      <div class="hex"><span>SSH key</span></div><div class="hex"><span>Wallet seed</span></div><div class="hex"><span>AWS keys</span></div>
+      <div class="hex"><span>npm token</span></div><div class="hex"><span>Browser logins</span></div><div class="hex"><span>Solana wallet</span></div>
+      <div class="hex"><span>GitHub sign-in</span></div><div class="hex"><span>Exodus wallet</span></div>
+    </div>
+    <p class="step">All fake. Touch one and send it out: caught.</p>
+  </section>
+
+  <section class="card" data-card="5">
+    <h2 class="step">Tested on real malware.</h2>
+    <div class="nums step">
+      <div class="num"><strong id="n-run">0</strong><span>real malicious packages run</span></div>
+      <div class="num"><strong id="n-caught">0</strong><span>caught stealing or spreading</span></div>
+      <div class="num"><strong id="n-normal">0</strong><span>ordinary projects falsely accused</span></div>
+    </div>
+    <p class="note step">From Datadog's public dataset (npm, PyPI, VS Code extensions), run only inside the sealed machine. Most misses wait for orders from a server that is already dead, and we count them against us.</p>
+  </section>
+
+  <section class="card" data-card="6">
+    <h2 class="step">One test is not proof. Three witnesses are.</h2>
+    <div class="chain step">
+      <div class="w">Witness 1<small>sealed answer</small></div>
+      <div class="w">Witness 2<small>sealed answer</small></div>
+      <div class="w">Witness 3<small>sealed answer</small></div>
+      <div class="arrow">→</div>
+      <div class="alert">Alert on Gno<small>no owner · no admin<br>can be challenged</small></div>
+    </div>
+    <p class="step">Each witness tests the same commit on their own computer and locks a sealed answer with a bond. When three match, anyone can ask the chain before they clone.</p>
+  </section>
+
+  <section class="card end" data-card="7">
+    <div class="logo step"><svg aria-hidden="true" viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><circle cx="14" cy="10" r="5"/><path d="M14 15v31"/><path d="M14 30c0-8 8-10 16-10"/><path d="M40 11l9 5v10l-9 5-9-5V16z" fill="#ffb020"/></svg>Honeyclone</div>
+    <div class="tag step">Test the code, not the person.</div>
+    <div class="meta step">github.com/houezo-juste-second/honeyclone · Linux · Windows (WSL 2)</div>
+  </section>
+
+</div>
+<div class="hint">→ next · ← back · 1-7 card · F11 full screen</div>
+<script>
+  // The numbers of card 5: set them from the last full run before recording
+  const RESULTS = { run: 407, caught: 98, normal: 0 };
+
+  const cards = [...document.querySelectorAll(".card")];
+  let c = 0, s = 0;
+  const steps = (i) => [...cards[i].querySelectorAll(".step")];
+
+  function show() {
+    cards.forEach((el, i) => el.classList.toggle("on", i === c));
+    steps(c).forEach((el, i) => el.classList.toggle("seen", i < s));
+    if (cards[c].dataset.card === "5" && s >= 2) count();
+    if (cards[c].dataset.card === "4" && s >= 2) light();
+  }
+  function count() {
+    for (const [k, v] of Object.entries(RESULTS)) {
+      const el = document.getElementById("n-" + k);
+      if (el.dataset.done) continue;
+      el.dataset.done = 1;
+      const t0 = performance.now(), dur = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1400;
+      const tick = (t) => { const p = dur ? Math.min(1, (t - t0) / dur) : 1; el.textContent = Math.round(v * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    }
+  }
+  function light() {
+    const hexes = [...document.querySelectorAll("#comb .hex")];
+    if (hexes[0].dataset.done) return;
+    hexes[0].dataset.done = 1;
+    hexes.forEach((h, i) => setTimeout(() => h.classList.add("lit"), 250 + i * 180));
+  }
+  function next() { if (s < steps(c).length) s++; else if (c < cards.length - 1) { c++; s = 1; } show(); }
+  function back() { if (s > 1) s--; else if (c > 0) { c--; s = steps(c).length; } show(); }
+  addEventListener("keydown", (e) => {
+    document.querySelector(".hint").hidden = true;  // not in the recording
+    if (["ArrowRight", " ", "PageDown", "Enter"].includes(e.key)) { e.preventDefault(); next(); }
+    else if (["ArrowLeft", "PageUp"].includes(e.key)) { e.preventDefault(); back(); }
+    else if (/^[1-7]$/.test(e.key)) { c = +e.key - 1; s = 1; show(); }
+  });
+  addEventListener("click", next);
+  s = 1; show();
+</script>
+</body>
+</html>

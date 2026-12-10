@@ -85,7 +85,7 @@ def main(args, git="git"):
     else:
         link_here = link
     source = link_here if local or not branch else f"{link}#{branch}"
-    print(f"Honeyclone tests {link}{' (' + branch + ')' if branch else ''} before cloning it. Nothing is written in this folder yet.", flush=True)
+    print(honeyclone.paint("1", "Honeyclone") + f" tests {link}{' (' + branch + ')' if branch else ''} before cloning it. Nothing is written in this folder yet.", flush=True)
     start = time.time()
     if local and not os.path.isdir(link_here):
         print(f"No folder {link} here: nothing tested, nothing cloned.")
@@ -93,22 +93,22 @@ def main(args, git="git"):
     r = vm.scan(source, on_pass=honeyclone.stepper(start), private=True)
     v = r["verdict"]
     print()
-    print(honeyclone.SAY.get(v, v))
+    print(honeyclone.verdict(v))
     for s in honeyclone.plain(r.get("facts")):
         print("  -", s)
     if r.get("suspect"):
         print("Signs (not proof):")
         for s in honeyclone.signs(r["suspect"]):
-            print("  -", s)
+            print(honeyclone.paint("33", "  - " + s))
     if r.get("why"):
         print("Notes:", r["why"])
     print(f"Tested in {round(time.time() - start)} s.")
 
     if v == "CAUGHT":
         if not force:
-            print("\nNot cloned. If you are sure (for example, to study it in a safe place): git clone --force ...")
+            print("\n" + honeyclone.paint("1;91", "Not cloned.") + " If you are sure (for example, to study it in a safe place): git clone --force ...")
             return 2
-        print("\n--force: cloning code that was CAUGHT. Do not install, build or open it on this computer.")
+        print("\n" + honeyclone.paint("1;91", "--force: cloning code that was CAUGHT. Do not install, build or open it on this computer."))
     elif v in ("SUSPECT", "NOT TESTED") and not force:
         if not ask("\nClone it anyway?"):
             print("Not cloned.")
@@ -133,7 +133,7 @@ def main(args, git="git"):
             return 1
         if "--recurse-submodules" in git_args or any(a.startswith("--recurse-submodules=") for a in git_args):
             subprocess.run([git, "-C", dest, "submodule", "update", "--init", "--recursive"])
-    print(f"Cloned into {dest}" + (f", version {commit[:12]} (the one tested)." if commit and not local else "."))
+    print(honeyclone.paint("32", f"Cloned into {dest}") + (f", version {commit[:12]} (the one tested)." if commit and not local else "."))
     return 0
 
 
