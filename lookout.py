@@ -206,6 +206,35 @@ def hints(path):
     return seen
 
 
+# A date written in the code next to a clock: the day a time bomb may wake.
+EPOCH = re.compile(r"(?i)(?:time|date|now|clock)[^\n]{0,60}?\b(1[7-9]\d{8})(\d{3})?\b|\b(1[7-9]\d{8})(\d{3})?\b[^\n]{0,60}?(?:time|date|now|clock)")
+ISO = re.compile(r"(?i)(date|time)[^\n]{0,40}?['\"(]\s*(20[2-4]\d)([-, ])\s*(\d{1,2})[-, ]\s*(\d{1,2})")
+
+
+def wake_dates(path, years=5):
+    """Future dates (ISO) the code compares the clock with, up to `years` ahead:
+    the far machine is set just after the latest, instead of a random day."""
+    import datetime
+    today = datetime.date.today()
+    found = set()
+    for name, data in files_of(path):
+        if "node_modules/" in name:
+            continue
+        text = data[:MAX_FILE].decode("utf-8", errors="replace")
+        for m in EPOCH.finditer(text):
+            secs = int(m[1] or m[3])
+            found.add(datetime.date.fromtimestamp(secs))
+        for m in ISO.finditer(text):
+            # JavaScript counts months from 0: Date.UTC(2027, 3, 1) is the 1st of April
+            js = re.search(r"(Date\.UTC|new Date)\(\s*$", text[max(0, m.start(2) - 14):m.start(2)])
+            month = int(m[4]) + (1 if m[3] == "," and js else 0)
+            try:
+                found.add(datetime.date(int(m[2]), month, int(m[5])))
+            except ValueError:
+                pass
+    return sorted(d.isoformat() for d in found if today < d <= today + datetime.timedelta(days=365 * years))
+
+
 def guarddog_cmd():
     return os.environ.get("HC_GUARDDOG") or shutil.which("guarddog") or next((p for p in (os.path.expanduser("~/gd/bin/guarddog"),) if os.path.exists(p)), None)
 

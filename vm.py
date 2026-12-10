@@ -194,7 +194,14 @@ def scan(source, on_pass=None, private=False):
         info["read"] = read
         if on_pass:
             on_pass("read", {"suspect": read, "seconds": round(time.time() - t, 1)})
-        info["order"] = order(PASSES, lookout.hints(out + "/repo.tar"))
+        hinted = lookout.hints(out + "/repo.tar")
+        # a date written in the code: the far machine wakes just after it
+        wake = lookout.wake_dates(out + "/repo.tar")
+        if wake:
+            import datetime
+            info["far_date"] = (datetime.date.fromisoformat(wake[-1]) + datetime.timedelta(days=2)).isoformat()
+            hinted.add("time")
+        info["order"] = order(PASSES, hinted)
         # The scanner (GuardDog) can take tens of seconds: it runs next to the machines, not before them
         scanner = ThreadPoolExecutor(1)
         later = scanner.submit(scanner_step, out + "/repo.tar", lookout.guarddog_tar, on_pass, t)
@@ -206,7 +213,8 @@ def scan(source, on_pass=None, private=False):
                 return None  # already caught: no need to wait for more machines
             # unpacking many packages inside the machine takes time too
             native = 400 if info.get("crates") or info.get("solcs") or info.get("gomods") else 200
-            r = boot_disk(disk, w, native + int(0.3 * (info["packages"] + info["wheels"]) + 0.2 * info.get("crates", 0)))
+            when = info["far_date"] if w == "far" and info.get("far_date") else w
+            r = boot_disk(disk, when, native + int(0.3 * (info["packages"] + info["wheels"]) + 0.2 * info.get("crates", 0)))
             runs[w] = r
             if on_pass:
                 on_pass(w, r)
