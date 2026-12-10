@@ -113,7 +113,7 @@ def stepper(start):
             return
         if name in ("read", "scanner"):
             what = "code read without running it" if name == "read" else "scanner (GuardDog) done"
-            print(f"[{t:3}s] {what}: " + (f"{len(r['suspect'])} signs" if r["suspect"] else "no sign"), flush=True)
+            print(f"[{t:3}s] {what}: " + (f"{len(r['suspect'])} sign" + "s" * (len(r["suspect"]) > 1) if r["suspect"] else "no sign"), flush=True)
             for x in signs(r["suspect"]):
                 print(paint("33", f"        - {x}"), flush=True)
             if r["suspect"]:

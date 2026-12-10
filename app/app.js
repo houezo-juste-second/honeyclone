@@ -135,9 +135,9 @@ function draw(s, start) {
     const name = s.source.split(/[/:]/).filter(Boolean).pop() || "project";
     showCode(name.replace(/\.git$/, ""), fetched.files || []);
     if (known) steps.append(step(clock(known.t), `Already alerted on Gno (circle ${known.circle})`, "caught", "caught"));
-    else if (read) steps.append(step(clock(read.t), "Code read without running it", read.suspect && read.suspect.length ? "suspect" : "nothing", read.suspect && read.suspect.length ? `${read.suspect.length} signs` : "no sign"));
+    else if (read) steps.append(step(clock(read.t), "Code read without running it", read.suspect && read.suspect.length ? "suspect" : "nothing", read.suspect && read.suspect.length ? `${read.suspect.length} sign${read.suspect.length > 1 ? "s" : ""}` : "no sign"));
     else if (!s.done) steps.append(step("…", "Reading the code without running it", "run", "working"));
-    if (scanner && !known) steps.append(step(clock(scanner.t), "Scanner (GuardDog), beside the machines", scanner.suspect.length ? "suspect" : "nothing", scanner.suspect.length ? `${scanner.suspect.length} signs` : "no sign"));
+    if (scanner && !known) steps.append(step(clock(scanner.t), "Scanner (GuardDog), beside the machines", scanner.suspect.length ? "suspect" : "nothing", scanner.suspect.length ? `${scanner.suspect.length} sign${scanner.suspect.length > 1 ? "s" : ""}` : "no sign"));
   } else if (s.done) {
     steps.append(step(clock(s.result.seconds), "Code not fetched", "failed", "failed"));
   } else {
