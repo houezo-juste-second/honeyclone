@@ -10,7 +10,7 @@ CAUGHT: reading shows what code could do, only the machine shows what it does.
 
 Everything is read in memory, nothing is unpacked or run.
 """
-import base64, io, ipaddress, json, os, re, shutil, subprocess, tarfile, tempfile, urllib.request, zipfile
+import base64, io, ipaddress, json, os, re, shutil, signal, subprocess, tarfile, tempfile, urllib.request, zipfile
 
 MAX_FILE, MAX_FILES, MAX_TOTAL = 1 << 20, 6000, 60 << 20
 ARCHIVES = (".tgz", ".tar.gz", ".tar", ".zip", ".whl", ".egg", ".vsix", ".crx")
@@ -239,6 +239,9 @@ def guarddog_cmd():
     return os.environ.get("HC_GUARDDOG") or shutil.which("guarddog") or next((p for p in (os.path.expanduser("~/gd/bin/guarddog"),) if os.path.exists(p)), None)
 
 
+GUARDDOG_SECONDS = 240
+
+
 def guarddog(path, kind):
     """kind: npm or pypi. -> ["scanner:<rule>"]. Empty when not installed."""
     gd = guarddog_cmd()
@@ -249,11 +252,28 @@ def guarddog(path, kind):
         cmd += ["-r", r]
     if path.endswith(".zip"):
         cmd += ["--zip-password", "infected"]
+    # Its own process group: at the time limit GuardDog AND the programs it
+    # started (semgrep) are stopped. subprocess.run alone kills only GuardDog,
+    # then waits forever for a child still holding the output (seen: 7 hours).
     try:
-        p = subprocess.run(cmd, capture_output=True, timeout=240, stdin=subprocess.DEVNULL)
-        out = json.loads(p.stdout.decode(errors="replace") or "{}")
-    except (subprocess.SubprocessError, OSError, ValueError):
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
         return []
+    try:
+        stdout, _ = p.communicate(timeout=GUARDDOG_SECONDS)
+        out = json.loads(stdout.decode(errors="replace") or "{}")
+    except (subprocess.TimeoutExpired, ValueError):
+        return []
+    finally:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)  # what is left of the group, if anything
+        except (ProcessLookupError, PermissionError):
+            pass
+        p.stdout.close()
+        try:
+            p.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            pass
     res = out.get("results") if isinstance(out, dict) else None
     if not isinstance(res, dict):
         return []
