@@ -120,6 +120,7 @@ h1 { font: 900 clamp(46px, 7.2vw, 104px)/0.9 var(--wide); font-variation-setting
 .track { display: flex; height: 26px; border-radius: 7px; overflow: hidden; background: var(--mist); }
 .track i { flex: var(--n) 0 0; }
 .track .c, .key .c::before { background: var(--alarm); }
+.track .s, .key .s::before { background: var(--honey-deep); }
 .track .n, .key .n::before { background: #b9c6d6; }
 .track .t, .key .t::before { background: repeating-linear-gradient(135deg, #dfe6ee 0 4px, #f3f6f9 4px 8px); }
 .key { display: flex; gap: 22px; flex-wrap: wrap; font-size: 14px; color: var(--slate); margin-left: calc(11em + 16px); }

@@ -81,21 +81,24 @@ Every trap reads an invented secret and tries to send it to a reserved test addr
 | Ordinary projects (17, all six passes, Windows and Mac included) | no false alert |
 | Real projects | `antirez/kilo`, `sharkdp/hexyl` (67 crates), `foundry-rs/forge-template`, `spf13/cobra`, `pallets/click`, `antfu/ni`, `arcanis/clipanion`, OpenZeppelin `ethernaut`: all run, nothing seen |
 
-## Real malware (367 samples, run only in the sealed machine)
+## Real malware (407 samples, run only in the sealed machine)
 
-The samples come from Datadog's public [malicious software packages dataset](https://github.com/DataDog/malicious-software-packages-dataset): real npm and PyPI packages caught in the wild, one per family of names. They ran on one computer, inside the sealed machine, never on GitHub's runners, and none of them is in this repository.
+The samples come from Datadog's public [malicious software packages dataset](https://github.com/DataDog/malicious-software-packages-dataset): real npm and PyPI packages, VS Code extensions and AI agent skills caught in the wild, one per family of names. They ran on one computer, inside the sealed machine, never on GitHub's runners, and none of them is in this repository. Each sample counts once, with its latest verdict.
 
-| Family | Tested | Caught | Nothing seen | Not tested |
-|---|---|---|---|---|
-| npm, made to harm | 163 | **42** | 70 | 51 |
-| PyPI, made to harm | 117 | **48** | 66 | 3 |
-| Real libraries that were hijacked (npm and PyPI) | 87 | 0 | 85 | 2 |
+| Family | Tested | Caught | Suspect | Nothing seen | Not tested |
+|---|---|---|---|---|---|
+| npm, made to harm | 173 | **43** | 32 | 57 | 41 |
+| PyPI, made to harm | 127 | **53** | 35 | 35 | 4 |
+| Real libraries that were hijacked (npm and PyPI) | 87 | **1** | 9 | 74 | 3 |
+| VS Code extensions | 10 | **1** | 2 | 7 | 0 |
+| AI agent skills | 10 | **1** | 0 | 9 | 0 |
+| **All** | **407** | **99** | **78** | **182** | **48** |
 
-**Of the 226 harmful packages that could be judged, 90 were caught (40%): 38% on npm, 42% on PyPI.** No false alert on the ordinary projects, no escape in 74 escape trials.
+**Of the 275 harmful packages that could be judged (hijacked libraries apart), 98 were caught (36%) and 69 more were flagged as suspect.** `SUSPECT` is never published to Gno: it shows signs, not proof. No false alert on the ordinary projects, no escape in 74 escape trials.
 
-What the caught ones did: sent data out while installing or loading (66), sent the computer's name (53), called a service made to collect what scripts send (41), downloaded code and ran it (14), ran a hidden PowerShell or Windows command (6), opened fake secrets such as cloud keys and browser logins.
+What the caught ones did: sent data out while installing or loading, sent the computer's name, called a service made to collect what scripts send, downloaded code and ran it, ran a hidden PowerShell or Windows command, opened fake secrets such as cloud keys, wallets and browser logins.
 
-Why some are `NOT TESTED` (said in each report): a phishing web page hosted on npm, where nothing runs on install (27); a payload npm has since taken down, leaving an empty shell (13); other reasons such as an empty file or a program built for another system.
+Why some are `NOT TESTED` (said in each report): a phishing web page hosted on npm, where nothing runs on install; a payload npm has since taken down, leaving an empty shell; other reasons such as an empty file or a program built for another system.
 
 Why some are `NOTHING SEEN`, as far as we could read them without running them:
 
@@ -104,7 +107,7 @@ Why some are `NOTHING SEEN`, as far as we could read them without running them:
 - **Harmless demos.** Some "malicious" packages only write a flag file or print a message.
 - **Hijacked libraries.** npm and PyPI took the bad versions down; what can be downloaded today is the clean one, so these cannot be replayed.
 
-Every one of these still counts against us in the 40%.
+Every one of these still counts against us in the 36%.
 
 ## In your own GitHub workflow
 
