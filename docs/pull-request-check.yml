@@ -1,0 +1,33 @@
+# Copy this file to .github/workflows/honeyclone.yml in YOUR repository.
+#
+# Every pull request is tested in Honeyclone's sealed machine before anyone
+# installs, builds or opens it: a collaborator whose computer was attacked,
+# or a stranger, cannot slip an install-time attack in unseen.
+#
+# Safe by design:
+#   - "pull_request" (never "pull_request_target"): a pull request from a fork
+#     runs with no secret of your repository and a read-only token.
+#   - The code of the pull request only runs inside the sealed machine on the
+#     runner, with fake secrets and no network card.
+#   - GitHub asks a maintainer to approve the first run of a new contributor
+#     (Settings > Actions > General > "Approval for running fork pull request
+#     workflows"); keep that on.
+name: Honeyclone
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  sealed-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false   # the token is not left in the checkout
+      - uses: houezo-juste-second/honeyclone@main
+        with:
+          fail-on: caught              # or "suspect" to also block SUSPECT and NOT TESTED

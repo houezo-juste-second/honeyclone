@@ -116,7 +116,17 @@ Every one of these still counts against us in the 36%.
 - uses: houezo-juste-second/honeyclone@main
 ```
 
-The step tests your repo in the sealed machine on your own runner and fails when the verdict is `CAUGHT`. This repo's own workflow (`.github/workflows/ci.yml`) builds the machine on a GitHub runner and checks every trap at each change.
+The step tests your repo in the sealed machine on your own runner and fails when the verdict is `CAUGHT`.
+
+### On every pull request
+
+An attacker does not need to be a stranger: a collaborator whose computer was attacked can push a commit that carries the attack, and everyone who pulls it and runs `npm install` is hit next. Copy [`docs/pull-request-check.yml`](docs/pull-request-check.yml) to `.github/workflows/honeyclone.yml`: every pull request is tested in the sealed machine before anyone installs it.
+
+- The check turns red on `CAUGHT`. With `fail-on: suspect` it also blocks `SUSPECT` and `NOT TESTED`; by default those show as a warning.
+- The run page lists **the files of the change that can run code** (npm scripts and lock files, `setup.py`, git hooks, `.vscode`, CI, build files, binaries), so a reviewer reads those first.
+- It uses `pull_request`, never `pull_request_target`: a pull request from a fork runs with no secret and a read-only token, and its code only runs inside the sealed machine.
+
+This repo's own workflow (`.github/workflows/ci.yml`) builds the machine on a GitHub runner and checks every trap at each change.
 
 This repository holds no real malware: the traps are harmless and only "send" to reserved test addresses. See `SECURITY.md`.
 

@@ -5,7 +5,9 @@
 #   - uses: actions/checkout@v4
 #   - uses: houezo-juste-second/honeyclone@main
 #
-# The step fails when the verdict is CAUGHT.
+# The step fails when the verdict is CAUGHT. On a pull request it also lists
+# the files of the change that can run code (install, build, test, editor,
+# git hooks, CI), so a reviewer sees them first. See docs/pull-request-check.yml.
 name: Honeyclone
 description: Test this repo in a sealed machine full of fake secrets. Fails if the code steals, sends data out, stays behind or spreads.
 branding:
@@ -15,6 +17,9 @@ inputs:
   path:
     description: Folder to test (default, the whole repo)
     default: "."
+  fail-on:
+    description: "What fails the step: caught (default), suspect (also SUSPECT and NOT TESTED) or untested (also NOT TESTED)"
+    default: caught
 runs:
   using: composite
   steps:
@@ -34,11 +39,28 @@ runs:
       shell: bash
       working-directory: ${{ github.action_path }}
       run: bash tools/ci/setup.sh
+    - name: Files of the pull request that can run code
+      if: github.event_name == 'pull_request' || github.event_name == 'pull_request_target'
+      shell: bash
+      env:
+        BASE: ${{ github.base_ref }}
+        TARGET: ${{ inputs.path }}
+      run: |
+        # The checkout is the pull request merged into its base: compare it with the base tip.
+        cd "$GITHUB_WORKSPACE"
+        if git fetch --no-tags --depth=1 origin "$BASE" 2>/dev/null; then
+          python3 "${{ github.action_path }}/changes.py" FETCH_HEAD HEAD . > "$RUNNER_TEMP/hc-changed.txt" || true
+          echo "HC_CHANGED=$RUNNER_TEMP/hc-changed.txt" >> "$GITHUB_ENV"
+          sed 's/\t/  : /' "$RUNNER_TEMP/hc-changed.txt"
+        else
+          echo "::notice::Honeyclone could not fetch $BASE to list the changed files; the whole code is still tested."
+        fi
     - name: Test this repo
       shell: bash
       working-directory: ${{ github.action_path }}
       env:
         TARGET: ${{ inputs.path }}
         BR_MACHINES: "2"
+        HC_FAIL_ON: ${{ inputs.fail-on }}
       run: |
         python3 honeyclone.py --summary="$GITHUB_STEP_SUMMARY" "$(cd "$GITHUB_WORKSPACE" && realpath "$TARGET")"

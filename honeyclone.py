@@ -81,9 +81,23 @@ def plain(facts):
     return out
 
 
+def change_files():
+    """For a pull request: the files of the change that can run code
+    (written by the Action as "path<TAB>reason" lines in $HC_CHANGED)."""
+    f = os.environ.get("HC_CHANGED")
+    if not f or not os.path.exists(f):
+        return None
+    return [l.rstrip("\n").split("\t", 1) for l in open(f, encoding="utf-8") if "\t" in l]
+
+
 def summary(source, r):
     """The result as Markdown, for the page of a GitHub Actions run."""
     lines = [f"## {r['verdict'].capitalize()}: `{source}`", "", SAY.get(r["verdict"], r["verdict"]), ""]
+    risky = change_files()
+    if risky is not None:
+        lines += (["**Files of this change that can run code**", "", "| File | Why it matters |", "|---|---|"]
+                  + [f"| `{p}` | {why} |" for p, why in risky] + [""] if risky
+                  else ["This change touches no file that runs code on install, build, test or open.", ""])
     said = plain(r.get("facts"))
     if said:
         lines += ["**What it did**", ""] + [f"- {s}" for s in said] + [""]
@@ -153,7 +167,20 @@ def main(source, private=False, summary_to=None):
         open(summary_to, "a").write(summary(source, r) + "\n")
     print(f"Total: {round(time.time() - start)} s")
     json.dump(r, open("last-scan.json", "w"), indent=1)
-    return 2 if r["verdict"] == "CAUGHT" else 0
+    if os.environ.get("GITHUB_ACTIONS"):
+        if r["verdict"] == "CAUGHT":
+            print("::error::Honeyclone: CAUGHT - " + "; ".join(plain(r.get("facts")))[:900])
+        elif r["verdict"] == "NOT TESTED":
+            print("::warning::Honeyclone: NOT TESTED - " + (r.get("why") or "the code could not run in the sealed machine")[:900])
+    return exit_code(r["verdict"], os.environ.get("HC_FAIL_ON", "caught"))
+
+
+def exit_code(verdict, fail_on="caught"):
+    """2 for CAUGHT; 1 when the chosen level also blocks SUSPECT or NOT TESTED."""
+    if verdict == "CAUGHT":
+        return 2
+    level = {"suspect": ("SUSPECT", "NOT TESTED"), "untested": ("NOT TESTED",)}.get(fail_on.lower(), ())
+    return 1 if verdict in level else 0
 
 
 if __name__ == "__main__":
