@@ -160,7 +160,7 @@ function draw(s, start) {
     }
   }
   lightBaits(opened);
-  $("elapsed").textContent = s.done ? "" : `Running for ${clock((Date.now() - start) / 1000)}. Two machines at a time, to save memory.`;
+  $("elapsed").textContent = s.done ? "" : `Running for ${clock((Date.now() - start) / 1000)}. Each pass runs in its own sealed machine.`;
 
   const first = Object.values(passes).find((p) => p.verdict === "CAUGHT");
   const v = s.done ? s.result.verdict : first || known ? "CAUGHT" : early.length ? "WAIT-SUSPECT" : "WAIT";
@@ -180,12 +180,13 @@ function finish(s) {
     const said = plainFacts(r.facts);
     const signs = plainSigns(r.suspect);
     const text = [said.length ? said.map((x) => "• " + x).join("\n") : "", signs.length ? "Signs, not proof:\n" + signs.map((x) => "◦ " + x).join("\n") : ""].filter(Boolean).join("\n\n");
-    $("facts").textContent = text ? `${text}\n\n${r.facts}\ncode ${r.tree}` : `code ${r.tree}`;
+    $("facts").textContent = text ? `${text}\n\nCode fingerprint: ${r.tree}` : `Code fingerprint: ${r.tree}`;  // the raw facts are in the witness line below
   }
   const node = Object.values(r.passes || {}).map((p) => p.node).find(Boolean);
   const b = r.before;
   const was = b ? `This exact version was tested ${b.times === 1 ? "once" : b.times + " times"} before; last time: ${(STATE[b.verdict] || ["", b.verdict])[1]}, on ${new Date(b.at * 1000).toLocaleDateString()}.` : "";
-  const notes = [was, r.why, node ? `Ran with Node ${node}.` : "", r.partial && r.partial.length ? `Not tried: ${r.partial.join("; ")}.` : ""].filter(Boolean).join(" ");
+  const why = r.why ? r.why.replace(/[^.]$/, "$&.") : "";  // each note ends its sentence
+  const notes = [was, why, node ? `Ran with Node ${node}.` : "", r.partial && r.partial.length ? `Not tried: ${r.partial.join("; ")}.` : ""].filter(Boolean).join(" ");
   $("notes").hidden = !notes;
   $("notes").textContent = notes ? `Notes: ${notes}` : "";
   const out = Object.values(r.passes || {}).map((p) => p.output).filter(Boolean).join("\n—\n");
@@ -251,6 +252,7 @@ $("form").addEventListener("submit", async (ev) => {
     const { id } = await api("/api/scan", { source, private: $("private").checked });
     follow(id);
   } catch (e) {
+    $("run").hidden = true;  // refused before starting: no test to show
     fail(e.message);
   }
 });

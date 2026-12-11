@@ -66,7 +66,7 @@ h2 { font: 700 19px "Familjen Grotesk", sans-serif; margin-bottom: 14px; }
 .verdict[data-v="NOTHING SEEN"] .word { color: #8fe0c2; }
 .verdict[data-v="SUSPECT"] .word, .verdict[data-v="WAIT-SUSPECT"] .word { color: #ffd27a; }
 .verdict p { margin-top: 14px; color: #c9d4e2; max-width: 34em; }
-.facts { margin-top: 16px; background: #1b2a40; border-radius: 8px; padding: 10px 12px; font-size: 13px; color: #fff; word-break: break-all; }
+.facts { margin-top: 16px; background: #1b2a40; border-radius: 8px; padding: 12px 14px; font-size: 14px; line-height: 1.55; color: #fff; white-space: pre-wrap; overflow-wrap: anywhere; }
 .notes { font-size: 14px; }
 details { margin-top: 16px; font-size: 14px; color: #c9d4e2; }
 summary { cursor: pointer; }
