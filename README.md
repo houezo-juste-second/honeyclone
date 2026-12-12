@@ -212,12 +212,13 @@ python3 honeyclone.py setup --tools-guard   # bash and zsh; PowerShell: the same
 | `yarn`, `pnpm` (install, add, test, start, run ...) | as with npm |
 | `pip install <pkg>`, `-r file`, `-e .`, `.` (also `python -m pip`) | the packages, or the project (its `setup.py` runs at install) |
 | `uv pip install`, `uv add`, `uvx <pkg>`, `uv tool run` | the Python packages; `uv sync`, `run`, `build`: the project |
-| `cargo build`, `check`, `test`, `run`, `bench`, `install` | the project: `build.rs` and macros run at build |
+| `cargo build`, `check`, `test`, `run`, `bench` | the project: `build.rs` and macros run at build |
+| `cargo install <crate>` | the crate, built in the machine (its `Cargo.lock` is made here first: that only lists versions) |
 | `go test`, `run`, `generate` | the project (`go build` alone runs nothing) |
 | `forge build`, `test`, `script`, `coverage` | the project (`ffi` can run programs) |
 | `make` | the project: a Makefile runs any command |
 
-A project is tested again only when something from someone else arrives: a file that can run code changed (manifests, lock files, build scripts, hooks, editor and CI settings), or commits written by another person came in with a pull or a merge. Your own edits and commits do not start a new test, so `npm test`, `cargo build` or `make` on your own work start at once. Not covered yet: `cargo install <crate>` by name (Honeyclone needs a Cargo.lock), and git links given to pip or uv: for those, Honeyclone says it could not test and asks.
+A project is tested again only when something from someone else arrives: a file that can run code changed (manifests, lock files, build scripts, hooks, editor and CI settings), or commits written by another person came in with a pull or a merge. Your own edits and commits do not start a new test, so `npm test`, `cargo build` or `make` on your own work start at once. Not covered yet: git links given to pip, uv or cargo: for those, Honeyclone says it could not test and asks.
 
 `setup` names what is missing (KVM, QEMU, squashfs-tools, Node) with the command that installs it, and installs nothing as root. The machine is checked against the SHA-256 in `machine.json` before use, then its fake internet gets a certificate authority made on your computer, so no two copies share keys. What it contains and the licenses: `tools/release/NOTICE-MACHINE.md`.
 

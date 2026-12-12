@@ -6,7 +6,8 @@ sealed machine before the tool runs it (npm has its own file: npm_guard.py).
   yarn, pnpm (install, add, test, start, run ...)  -> like npm
   pip install <pkg> / -r / -e / .  -> the packages, or this project (setup.py runs at install)
   uv pip install, uv add, uvx <pkg> -> as with pip; uv sync, run, build -> this project
-  cargo build, check, test, run, bench, install  -> this project (build.rs and macros run at build)
+  cargo build, check, test, run, bench           -> this project (build.rs and macros run at build)
+  cargo install <crate>                           -> the crate, built in the machine
   go test, run, generate                          -> this project (go build alone runs nothing)
   forge build, test, script, coverage             -> this project (ffi can run programs)
   make                                            -> this project (a Makefile runs any command)
@@ -73,6 +74,29 @@ def python_project(specs):
         if m:
             pairs.append(["PyPI", m.group(1), m.group(2)])
     json.dump(pairs, open(os.path.join(tmp, "osv.json"), "w"))  # checked against known malware before any download
+    return tmp, dest
+
+
+def crate_project(name, version=None):
+    """cargo install <crate>: a small program that depends on it, with its
+    Cargo.lock made here by cargo generate-lockfile, which only lists versions
+    (no build script or macro of the crate runs on this computer). The machine
+    then builds it, and its build.rs and macros run there."""
+    import shutil as sh, subprocess
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name) or (version and not re.fullmatch(r"[\w.+^~=<>*, -]{1,40}", version)):
+        return None, None
+    cargo = sh.which("cargo") or os.path.expanduser("~/.cargo/bin/cargo")
+    tmp = tempfile.mkdtemp(prefix="hc-guard-")
+    dest = os.path.join(tmp, "crate-" + name)
+    os.makedirs(os.path.join(dest, "src"))
+    open(os.path.join(dest, "Cargo.toml"), "w").write(
+        f'[package]\nname = "hc-install"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\n{name} = "{version or "*"}"\n')
+    open(os.path.join(dest, "src", "main.rs"), "w").write("fn main() {}\n")
+    try:
+        subprocess.run([cargo, "generate-lockfile", "--quiet"], cwd=dest, check=True, capture_output=True, timeout=180)
+    except (OSError, subprocess.SubprocessError):
+        sh.rmtree(tmp, ignore_errors=True)
+        return None, None
     return tmp, dest
 
 
@@ -154,8 +178,13 @@ def plan(tool, args, here):
         return None
     marks, words = {"cargo": (("Cargo.toml",), CARGO), "go": (("go.mod",), GO), "forge": (("foundry.toml",), FORGE),
                     "make": (("Makefile", "makefile", "GNUmakefile"), None)}.get(tool, ((), set()))
-    if tool == "cargo" and cmd == "install" and len(pos) > 1 and not os.path.exists(os.path.join(here, "Cargo.toml")):
-        return f"unknown:the crate {pos[1]} (cargo install of a crate by name is not tested yet)"
+    if tool == "cargo" and cmd == "install" and len(pos) > 1 and not any(a in args for a in ("--path", "--git")):
+        version = next((args[i + 1] for i, a in enumerate(args[:-1]) if a == "--version"), None)
+        name, _, at = pos[1].partition("@")
+        tmp, folder = crate_project(name, version or at or None)
+        if folder is None:
+            return f"unknown:the crate {pos[1]} (its versions could not be listed)"
+        return f"crate:{name}@{version or at or 'latest'}", f"the crate {name}", tmp, folder, "install"
     if words is not None and cmd not in words:
         return None
     t = this_project(here, marks)
