@@ -156,7 +156,7 @@ def command():
 GUARD = ("# >>> honeyclone git guard >>>", "# <<< honeyclone git guard <<<")
 NPM_GUARD = ("# >>> honeyclone npm guard >>>", "# <<< honeyclone npm guard <<<")
 TOOLS_GUARD = ("# >>> honeyclone tools guard >>>", "# <<< honeyclone tools guard <<<")
-TOOLS = ("npx", "yarn", "pnpm", "pip", "pip3", "cargo", "go", "forge", "make")
+TOOLS = ("npx", "yarn", "pnpm", "pip", "pip3", "uv", "uvx", "cargo", "go", "forge", "make")
 
 
 def shell_block(marks, func, comment, on=True):
@@ -200,6 +200,11 @@ def tools_guard(on=True):
     funcs = "\n".join(
         f'{t}() {{ python3 "{HERE}/honeyclone.py" guard {t} "$@" || return $?; local a=(); '
         f'for x in "$@"; do case "$x" in --hc-*) ;; *) a+=("$x") ;; esac; done; command {t} "${{a[@]}}"; }}' for t in TOOLS)
+    # python -m pip: only that use of python goes through Honeyclone; any other python starts at once
+    funcs += "\n" + "\n".join(
+        f'{py}() {{ if [ "$1" = -m ] && [ "$2" = pip ]; then python3 "{HERE}/honeyclone.py" guard pip "${{@:3}}" || return $?; '
+        f'local a=(); for x in "$@"; do case "$x" in --hc-*) ;; *) a+=("$x") ;; esac; done; command {py} "${{a[@]}}"; else command {py} "$@"; fi; }}'
+        for py in ("python", "python3"))
     shell_block(TOOLS_GUARD, funcs, "these tools run code only once Honeyclone tested it. Skip it once: command <tool> ...", on)
     if on:
         say("On Windows (PowerShell), the same git-guard.ps1 line guards them too.")

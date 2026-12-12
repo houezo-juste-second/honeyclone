@@ -38,7 +38,7 @@ function npm {
 
 # npx, yarn, pnpm, pip, cargo, go, forge and make, tested first (run_guard.py
 # decides in WSL; then the real Windows tool runs, here). Skip once: npx.cmd, pip.exe ...
-foreach ($tool in "npx", "yarn", "pnpm", "pip", "pip3", "cargo", "go", "forge", "make") {
+foreach ($tool in "npx", "yarn", "pnpm", "pip", "pip3", "uv", "uvx", "cargo", "go", "forge", "make") {
     Set-Item -Path "function:global:$tool" -Value ([scriptblock]::Create(@"
     `$distro = if (`$env:HONEYCLONE_DISTRO) { `$env:HONEYCLONE_DISTRO } else { "Ubuntu" }
     `$py = (wsl.exe -d `$distro --exec wslpath -a ((`$global:HoneycloneRoot -replace "\\", "/") + "/honeyclone.py")).Trim()
@@ -48,5 +48,24 @@ foreach ($tool in "npx", "yarn", "pnpm", "pip", "pip3", "cargo", "go", "forge", 
     `$exe = Get-Command -CommandType Application "$tool" -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not `$exe) { Write-Host "$tool is not installed on Windows."; return }
     & `$exe.Source @real
+"@))
+}
+
+# python -m pip: only that use of python goes through Honeyclone; any other python starts at once
+foreach ($py in "python", "py") {
+    Set-Item -Path "function:global:$py" -Value ([scriptblock]::Create(@"
+    `$exe = Get-Command -CommandType Application "$py" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not `$exe) { Write-Host "$py is not installed on Windows."; return }
+    if (`$args.Count -ge 2 -and `$args[0] -eq "-m" -and `$args[1] -eq "pip") {
+        `$distro = if (`$env:HONEYCLONE_DISTRO) { `$env:HONEYCLONE_DISTRO } else { "Ubuntu" }
+        `$hc = (wsl.exe -d `$distro --exec wslpath -a ((`$global:HoneycloneRoot -replace "\\", "/") + "/honeyclone.py")).Trim()
+        `$rest = @(`$args | Select-Object -Skip 2)
+        wsl.exe -d `$distro --cd "`$PWD" --exec python3 `$hc guard pip @rest
+        if (`$LASTEXITCODE -ne 0) { return }
+        `$real = @(`$args | Where-Object { -not "`$_".StartsWith("--hc-") })
+        & `$exe.Source @real
+    } else {
+        & `$exe.Source @args
+    }
 "@))
 }

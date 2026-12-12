@@ -5,6 +5,7 @@ sealed machine before the tool runs it (npm has its own file: npm_guard.py).
   npx <pkg> / yarn dlx / pnpm dlx  -> the package is installed AND its program run, in the machine
   yarn, pnpm (install, add, test, start, run ...)  -> like npm
   pip install <pkg> / -r / -e / .  -> the packages, or this project (setup.py runs at install)
+  uv pip install, uv add, uvx <pkg> -> as with pip; uv sync, run, build -> this project
   cargo build, check, test, run, bench, install  -> this project (build.rs and macros run at build)
   go test, run, generate                          -> this project (go build alone runs nothing)
   forge build, test, script, coverage             -> this project (ffi can run programs)
@@ -132,6 +133,25 @@ def plan(tool, args, here):
             return f"unknown:{' '.join(specs)}" if specs else None
         tmp, folder = python_project(names)
         return "pip:" + " ".join(sorted(names)), "the Python package" + ("s " if len(names) > 1 else " ") + ", ".join(names), tmp, folder, "install"
+    if tool == "uvx" or (tool == "uv" and cmd == "tool" and len(pos) > 2 and pos[1] in ("run", "install")):
+        pkg = pos[0] if tool == "uvx" else pos[2]
+        if not pkg or re.match(r"^(git\+|https?:|file:|\.|/)", pkg):
+            return f"unknown:{pkg}" if pkg else None
+        tmp, folder = python_project([pkg])
+        return "pip:" + pkg, f"the Python package {pkg}", tmp, folder, "run"
+    if tool == "uv":
+        if cmd == "pip" and pos[1:2] == ["install"]:
+            return plan("pip", args[args.index("pip") + 1:], here)
+        if cmd == "add":
+            specs = [a for a in pos[1:] if not re.match(r"^(git\+|https?:|file:|\.|/)", a)]
+            if specs:
+                tmp, folder = python_project(specs)
+                return "pip:" + " ".join(sorted(specs)), "the Python package" + ("s " if len(specs) > 1 else " ") + ", ".join(specs), tmp, folder, "add"
+            return f"unknown:{' '.join(pos[1:])}" if pos[1:] else None  # a git link or a file: cannot be tested, ask
+        if cmd in ("sync", "run", "build"):
+            t = this_project(here, ("pyproject.toml", "uv.lock", "requirements.txt", "setup.py"))
+            return t + (cmd,) if t else None
+        return None
     marks, words = {"cargo": (("Cargo.toml",), CARGO), "go": (("go.mod",), GO), "forge": (("foundry.toml",), FORGE),
                     "make": (("Makefile", "makefile", "GNUmakefile"), None)}.get(tool, ((), set()))
     if tool == "cargo" and cmd == "install" and len(pos) > 1 and not os.path.exists(os.path.join(here, "Cargo.toml")):

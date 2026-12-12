@@ -22,7 +22,7 @@ import json, os, re, shlex, shutil, sys, time
 import npm_guard as g
 import run_guard
 
-TOOLS = {"npm", "npx", "yarn", "pnpm", "pip", "pip3", "cargo", "go", "forge", "make"}
+TOOLS = {"npm", "npx", "yarn", "pnpm", "pip", "pip3", "uv", "uvx", "cargo", "go", "forge", "make"}
 
 
 def pieces(command):
