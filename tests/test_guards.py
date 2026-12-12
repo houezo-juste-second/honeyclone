@@ -6,7 +6,7 @@ import json, os, shutil, subprocess, sys, tempfile, unittest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-import agent_guard, changes, npm_guard as g, run_guard, vm  # noqa: E402
+import agent_guard, changes, light, npm_guard as g, run_guard, vm  # noqa: E402
 
 
 def put(path, text, mode="w"):
@@ -107,6 +107,16 @@ class Agents(unittest.TestCase):
 
     def test_nothing_to_say_for_plain_commands(self):
         self.assertEqual(agent_guard.decide("ls -la && echo hi", tempfile.gettempdir()), (None, ""))
+
+
+class Light(unittest.TestCase):
+    def test_lock_packages(self):
+        d = project({"package-lock.json": json.dumps({"packages": {"": {"name": "app"}, "node_modules/@s/x": {"version": "1.0.1"},
+                                                                    "node_modules/a/node_modules/b": {"version": "2.0.0"}, "node_modules/ws": {"link": True}}}),
+                     "requirements.txt": "requests==2.32.3\nflask>=3\nrich[extra]==13.0.0\n"})
+        self.assertEqual(sorted(light.lock_packages(d)), [("PyPI", "requests", "2.32.3"), ("PyPI", "rich", "13.0.0"),
+                                                          ("npm", "@s/x", "1.0.1"), ("npm", "b", "2.0.0")])
+        shutil.rmtree(d, ignore_errors=True)
 
 
 class Changes(unittest.TestCase):

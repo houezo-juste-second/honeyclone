@@ -2,7 +2,11 @@
 internet, and writes what it did. Linux namespaces only: NOT safe for real
 malware. Usage: python3 room.py <repo> [seconds]   (starts itself again inside)
 """
-import base64, shlex, ctypes, json, os, re, resource, shutil, signal, socket, struct
+import base64, shlex, ctypes, json, os, re, shutil, signal, socket, struct
+try:
+    import resource
+except ImportError:  # Windows without WSL: only the lists and the reading step are used there (light.py)
+    resource = None
 import subprocess, sys, tempfile, threading, time
 
 HOME = "/home/awa"

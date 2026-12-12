@@ -204,6 +204,10 @@ On our 300 npm and PyPI samples, the machine alone caught 96; with OSV, 270. Tho
 
 `editors/browser/` is a Chrome and Edge extension. On an npm or PyPI package page it says when that version is known malware (OSV.dev) or was taken down; on a GitHub repository it shows a Gno alert from the circles you trust, and a button that opens Honeyclone's page on your computer with the link filled in (the test starts only when you click). Install: [`editors/browser/README.md`](editors/browser/README.md).
 
+### Without the sealed machine: light mode
+
+On Windows without WSL (or a Mac, for now), `honeyclone light <folder | git link | npm:<pkg> | pypi:<pkg>>` runs with Python for Windows and runs nothing of the code: it checks the dependencies of the lock files and named packages against known malware (OSV.dev), the exact version against the Gno alerts of your circles, and reads the code for signs. The PowerShell guards switch to it by themselves when WSL is missing (or with `$env:HONEYCLONE_LIGHT = "1"`). It catches known malware in seconds; a new one is at best SUSPECT from reading, because nothing is run: the answer says so.
+
 ### AI coding agents
 
 Agents clone and install on their own. Two ways to put Honeyclone in their path (`python3 honeyclone.py setup --agent-guard` prints the exact settings to paste, and changes nothing itself):
