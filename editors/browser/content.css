@@ -1,0 +1,9 @@
+#honeyclone-banner { position: fixed; z-index: 2147483647; right: 16px; bottom: 16px; max-width: 420px; display: flex; flex-direction: column; gap: 4px;
+  padding: 14px 40px 14px 16px; border-radius: 14px; font: 14px/1.45 system-ui, sans-serif; box-shadow: 0 10px 30px rgba(20, 35, 58, .25); color: #14233a; background: #fff; border-left: 8px solid #d6dee8; }
+#honeyclone-banner strong { font-size: 15px; }
+#honeyclone-banner a { margin-top: 6px; font-weight: 700; color: #14233a; background: #ffb020; border-radius: 8px; padding: 6px 12px; text-decoration: none; align-self: flex-start; }
+#honeyclone-banner button { position: absolute; top: 6px; right: 8px; border: 0; background: none; font-size: 20px; cursor: pointer; color: #56677d; }
+#honeyclone-banner.hc-bad { background: #d7263d; color: #fff; border-left-color: #8a0f20; }
+#honeyclone-banner.hc-bad button { color: #fff; }
+#honeyclone-banner.hc-warn { background: #fff1cc; border-left-color: #e89400; }
+#honeyclone-banner.hc-ok { border-left-color: #1f8a70; }

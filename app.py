@@ -98,7 +98,7 @@ class Page(BaseHTTPRequestHandler):
         api = self.path.startswith("/api/")
         if not self.allowed(api):
             return
-        if self.path in ("/", "/index.html"):
+        if self.path.split("?", 1)[0] in ("/", "/index.html"):  # ?source=<link> only fills the field (app.js); a person still clicks
             page = open(os.path.join(HERE, "index.html"), encoding="utf-8").read().replace("{{TOKEN}}", TOKEN)
             return self.send(200, page.encode(), TYPES[".html"])
         m = re.fullmatch(r"/(app\.css|app\.js)", self.path)

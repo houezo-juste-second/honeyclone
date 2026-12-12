@@ -200,6 +200,10 @@ Before the machine starts, every npm and Python package a project brings is chec
 
 On our 300 npm and PyPI samples, the machine alone caught 96; with OSV, 270. Those samples were all published malware, which is why OSV knows them: OSV knows nothing of a new one, and the sealed machine stays the defence for those. A shared cache of NOTHING SEEN is not offered: anyone able to write "nothing seen" could vouch for their own malware.
 
+### In the browser
+
+`editors/browser/` is a Chrome and Edge extension. On an npm or PyPI package page it says when that version is known malware (OSV.dev) or was taken down; on a GitHub repository it shows a Gno alert from the circles you trust, and a button that opens Honeyclone's page on your computer with the link filled in (the test starts only when you click). Install: [`editors/browser/README.md`](editors/browser/README.md).
+
 ### AI coding agents
 
 Agents clone and install on their own. Two ways to put Honeyclone in their path (`python3 honeyclone.py setup --agent-guard` prints the exact settings to paste, and changes nothing itself):

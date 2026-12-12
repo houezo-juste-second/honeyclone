@@ -246,6 +246,13 @@ async function loadHistory() {
   }));
 }
 
+// ?source=<git link> (from the browser extension) fills the field. It never starts a
+// test by itself: a web page could link here, so a person always clicks "Test it".
+{
+  const asked = new URLSearchParams(location.search).get("source") || "";
+  if (/^https:\/\/(github\.com|gitlab\.com|codeberg\.org)\/[\w.-]+\/[\w.-]+\/?$/.test(asked)) $("source").value = asked;
+}
+
 $("form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const source = $("source").value.trim();
