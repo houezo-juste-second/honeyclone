@@ -183,6 +183,12 @@ CAUGHT stops npm (`--hc-force` runs it anyway; npm's own `--force` means somethi
 
 `editors/vscode/` is an extension: when you open a folder VS Code does not trust yet, it offers to test it in the sealed machine before you trust it (Restricted Mode keeps the folder's code off meanwhile). CAUGHT shows a red window and a button to close the folder; NOTHING SEEN a button to trust it. Install and settings: [`editors/vscode/README.md`](editors/vscode/README.md).
 
+### Known malware, at once (OSV.dev)
+
+Before the machine starts, every npm and Python package a project brings is checked against [OSV.dev](https://osv.dev), OpenSSF's public list of malicious packages (`MAL-...` entries). One already known answers CAUGHT in about a second, even when npm or PyPI has taken it down and it no longer downloads. `npm install <pkg>`, `pip install <pkg>` and `npx <pkg>` check it before anything is downloaded; with no version given, the version that would be installed is checked, so a library hijacked once is not blamed for its clean versions.
+
+On our 300 npm and PyPI samples, the machine alone caught 96; with OSV, 270. Those samples were all published malware, which is why OSV knows them: OSV knows nothing of a new one, and the sealed machine stays the defence for those. A shared cache of NOTHING SEEN is not offered: anyone able to write "nothing seen" could vouch for their own malware.
+
 ### AI coding agents
 
 Agents clone and install on their own. Two ways to put Honeyclone in their path (`python3 honeyclone.py setup --agent-guard` prints the exact settings to paste, and changes nothing itself):

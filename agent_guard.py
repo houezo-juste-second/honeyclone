@@ -87,7 +87,7 @@ def verdict(plan):
     out = sys.stdout
     sys.stdout = sys.stderr  # the steps go to the agent's log, never into its answer
     try:
-        r = vm.scan(folder, on_pass=honeyclone.stepper(time.time()), mine=vm.my_system())
+        r = (g.known_first(tmp) if tmp else None) or vm.scan(folder, on_pass=honeyclone.stepper(time.time()), mine=vm.my_system())
     finally:
         sys.stdout = out
         if tmp:

@@ -66,6 +66,12 @@ def python_project(specs):
     dest = os.path.join(tmp, "new-packages")
     os.makedirs(dest)
     open(os.path.join(dest, "requirements.txt"), "w").write("\n".join(specs) + "\n")
+    pairs = []
+    for s in specs:
+        m = re.match(r"^([A-Za-z0-9._-]+)(?:\[[^\]]*\])?\s*(?:==\s*([\w.+-]+))?", s)
+        if m:
+            pairs.append(["PyPI", m.group(1), m.group(2)])
+    json.dump(pairs, open(os.path.join(tmp, "osv.json"), "w"))  # checked against known malware before any download
     return tmp, dest
 
 

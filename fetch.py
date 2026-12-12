@@ -454,7 +454,7 @@ def packages(tar_path, out):
     if not roots:
         json.dump([], open(out + "/links.json", "w"))
         return [], [], []
-    notes, missing, links, packs = [], [], [], {}
+    notes, missing, links, packs, listed = [], [], [], {}, []
     for d in roots[:8]:
         p, l = one_lock(files, d, notes)
         packs.update(p)
@@ -484,6 +484,8 @@ def packages(tar_path, out):
             missing.append("package not from the npm registry: " + re.sub(r"[^\w./:@-]", "?", where.rsplit("node_modules/", 1)[-1])[:80])
         else:
             jobs.append((where, url, re.search(r"sha512-([A-Za-z0-9+/=]+)", sri)[1]))
+            listed.append([where.rsplit("node_modules/", 1)[-1], str(p.get("version", ""))])
+    json.dump(listed, open(out + "/npmlist.json", "w"))  # name and version of each: checked against known malware
     if len(jobs) > MAX_PACKAGES:
         raise Refused("too many packages")
     total = [0]
@@ -492,7 +494,10 @@ def packages(tar_path, out):
 
     def one(a):
         n, (where, url, sha) = a
-        b = cached("npm", sha, url, 80 << 20, lambda b: base64.b64encode(hashlib.sha512(b).digest()).decode() == sha)
+        try:
+            b = cached("npm", sha, url, 80 << 20, lambda b: base64.b64encode(hashlib.sha512(b).digest()).decode() == sha)
+        except urllib.error.HTTPError as e:  # npm takes malware down: say which package, the test then checks OSV.dev
+            raise Refused(f"a package is no longer on the npm registry (HTTP {e.code}): " + re.sub(r"[^\w./:@-]", "?", where.rsplit("node_modules/", 1)[-1])[:80])
         count.tick()
         total[0] += len(b)
         if total[0] > MAX_ALL:

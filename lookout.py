@@ -334,6 +334,47 @@ def known(tree, circles=None):
     return None
 
 
+OSV = "https://api.osv.dev/v1/querybatch"
+
+
+def osv(pairs, timeout=20):
+    """Known malware among packages, from OSV.dev (OpenSSF's public list of
+    malicious npm and PyPI packages, the MAL-... entries). pairs: (ecosystem
+    "npm" or "PyPI", name, version or None for any version). Returns
+    [(ecosystem, name, version, "MAL-...")]. OSV not answering: [] (the
+    test goes on as usual; this is a shortcut, never the only check)."""
+    import urllib.request
+    pairs = [(e, n, v) for e, n, v in pairs if n and re.fullmatch(r"[@\w./~+-]{1,214}", n)]
+    found = []
+    for i in range(0, len(pairs), 500):
+        chunk = pairs[i:i + 500]
+        body = json.dumps({"queries": [{"package": {"name": n, "ecosystem": e}, **({"version": v} if v else {})} for e, n, v in chunk]}).encode()
+        try:
+            req = urllib.request.Request(OSV, data=body, headers={"Content-Type": "application/json", "User-Agent": "honeyclone"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                results = json.loads(r.read(4 << 20)).get("results", [])
+        except Exception:
+            return found
+        for (e, n, v), res in zip(chunk, results):
+            for vuln in (res or {}).get("vulns", []) or []:
+                if str(vuln.get("id", "")).startswith("MAL-"):
+                    found.append((e, n, v, vuln["id"]))
+                    break
+    return found
+
+
+def osv_project(out):
+    """The packages a project brought (npmlist.json, pylist.json in its folder
+    for the machine), checked against known malware."""
+    pairs = []
+    for f, eco in (("npmlist.json", "npm"), ("pylist.json", "PyPI")):
+        try:
+            pairs += [(eco, n, v or None) for n, v in json.load(open(os.path.join(out, f)))]
+        except (OSError, ValueError, TypeError):
+            pass
+    return osv(pairs)
+
+
 if __name__ == "__main__":
     import sys
     for p in sys.argv[1:]:

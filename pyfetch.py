@@ -480,4 +480,6 @@ def packages(tar_path, out, get):
     with ThreadPoolExecutor(8) as ex:
         names = list(ex.map(one, enumerate(files)))
     json.dump(names, open(out + "/wheels.json", "w"))
+    # name and version of each wheel (from its file name): checked against known malware
+    json.dump([[n, u.rsplit("/", 1)[-1].split("-")[1]] for n, u, _ in files], open(out + "/pylist.json", "w"))
     return len(names), notes, sorted(missing)[:10]

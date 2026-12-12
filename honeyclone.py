@@ -86,6 +86,9 @@ def plain(facts):
         d = f[len(kind) + 1:]
         if kind == "ran":
             out.append(RAN.get(d.removesuffix(".exe"), f"ran {d}"))
+        elif kind == "known-malware":  # name@version:MAL-id, from OSV.dev
+            pkg, _, adv = d.rpartition(":")
+            out.append(f"depends on {pkg.replace('@any', '')}, known malware ({adv} on osv.dev)")
         elif kind == "sabotage":
             out.append("tried to fill the disk so the test would fail" if d == "disk-filled" else "started thousands of processes so the test would fail")
         else:
@@ -140,6 +143,10 @@ def stepper(start, mine=None):
             return
         if name == "known":
             print(f"[{t:3}s] already alerted on Gno by the circle {r['circle']} ({r['state']})", flush=True)
+            return
+        if name == "osv":
+            for _, n, v, i in r["bad"][:5]:
+                print(paint("1;91", f"[{t:3}s] {n}{'@' + v if v else ''} is known malware ({i}, osv.dev): no need to run it"), flush=True)
             return
         if name in ("read", "scanner"):
             what = "code read without running it" if name == "read" else "scanner (GuardDog) done"

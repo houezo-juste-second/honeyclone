@@ -22,6 +22,7 @@ const SAID = {
   read: (d) => `opened ${d}, a fake secret`,
   changed: (d) => `changed ${d}, so it comes back later`,
   spread: () => "slipped a copy of itself into another project's commit",
+  "known-malware": (d) => { const i = d.lastIndexOf(":"); return `depends on ${d.slice(0, i).replace("@any", "")}, known malware (${d.slice(i + 1)} on osv.dev)`; },
   registry: (d) => `swapped the package registry for an unknown one: ${d}`,
   "leaked:machine-name": (d) => `sent the computer's name to ${d}`,
   "sent-to": (d) => `called ${d}, a service made to collect what scripts send`,

@@ -125,6 +125,7 @@ def package_project(specs):
             return out, None  # a folder, a file or a git link: tested as it is below
         deps[m.group(1)] = m.group(2) or "latest"
     json.dump({"name": "new-packages", "version": "1.0.0", "private": True, "dependencies": deps}, open(os.path.join(dest, "package.json"), "w"), indent=1)
+    json.dump([["npm", n, None if v in ("latest", "*") or not re.fullmatch(r"[\w.+-]+", v) else v] for n, v in deps.items()], open(os.path.join(out, "osv.json"), "w"))
     return out, dest
 
 
@@ -197,6 +198,43 @@ def main(args):
     return judge(key, what, tmp, folder, "npm", cmd, force, quick)
 
 
+def latest(ecosystem, name):
+    """The version npm or pip would install today; "gone" when the registry no
+    longer has the package (taken down), "" when it cannot be asked."""
+    import urllib.request, urllib.error, urllib.parse
+    url = (f"https://registry.npmjs.org/{name.replace('/', '%2F')}/latest" if ecosystem == "npm"
+           else f"https://pypi.org/pypi/{urllib.parse.quote(name)}/json")
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "honeyclone"}), timeout=15) as r:
+            d = json.loads(r.read(8 << 20))
+        v = str(d.get("version") if ecosystem == "npm" else d["info"]["version"])
+        return "gone" if v.endswith("-security") else v  # npm's placeholder for a package taken down as malware
+    except urllib.error.HTTPError as e:
+        return "gone" if e.code == 404 else ""
+    except Exception:
+        return ""
+
+
+def known_first(tmp):
+    """The packages asked for by name (osv.json beside the test folder), checked
+    against known malware BEFORE anything is downloaded: npm and PyPI take
+    malware down, so it may not even download any more, but OSV.dev keeps it."""
+    import lookout
+    try:
+        pairs = [tuple(x) for x in json.load(open(os.path.join(tmp, "osv.json")))]
+    except (OSError, ValueError, TypeError):
+        return None
+    # No exact version asked: the version that would be installed, so a library
+    # hijacked once (some bad versions on OSV) is not blamed for its clean ones.
+    # Gone from the registry altogether: the name alone is checked.
+    pairs = [(e, n, v or latest(e, n)) for e, n, v in pairs]
+    bad = lookout.osv([(e, n, None if v == "gone" else v) for e, n, v in pairs if v])
+    if not bad:
+        return None
+    facts = ",".join(f"known-malware:{n}@{v or 'any'}:{i}" for _, n, v, i in bad)[:200]
+    return {"verdict": "CAUGHT", "facts": facts, "suspect": [], "why": "known malware on OSV.dev, checked before any download", "passes": {}}
+
+
 def judge(key, what, tmp, folder, tool, cmd, force=False, quick=False):
     """Tests folder (a copy, thrown away after) unless this version was tested
     already, prints the answer and says if the tool may run: 0 yes, 1 no, 2 CAUGHT.
@@ -213,7 +251,7 @@ def judge(key, what, tmp, folder, tool, cmd, force=False, quick=False):
             return 0 if force else 2
         print(honeyclone.paint("1", "Honeyclone") + f" tests {what} before {tool} {cmd} runs it. Nothing runs on this computer yet.")
         start = time.time()
-        r = vm.scan(folder, on_pass=honeyclone.stepper(start), quick=quick, mine=vm.my_system())
+        r = known_first(tmp) or vm.scan(folder, on_pass=honeyclone.stepper(start), quick=quick, mine=vm.my_system())
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     v = r["verdict"]

@@ -211,6 +211,15 @@ def scan(source, on_pass=None, private=False, quick=False, mine=None):
             return {"verdict": "CAUGHT", "facts": old["facts"] or "none", "known": old, "suspect": [], **info, "passes": {},
                     "why": "; ".join(info["notes"] + [f"already alerted by the circle {old['circle']} on Gno ({old['state']})"]),
                     "partial": info["missing"][:12], "seconds": round(time.time() - t, 1)}
+        # 0b. A package it depends on is already known as malware (OSV.dev): answered at once
+        bad = lookout.osv_project(out)
+        if bad:
+            facts = ",".join(f"known-malware:{n}@{v or 'any'}:{i}" for _, n, v, i in bad)[:200]
+            if on_pass:
+                on_pass("osv", {"bad": bad})
+            return {"verdict": "CAUGHT", "facts": facts, "known_malware": bad, "suspect": [], **info, "passes": {},
+                    "why": "; ".join(info["notes"] + ["a package it depends on is known malware (OSV.dev)"]),
+                    "partial": info["missing"][:12], "seconds": round(time.time() - t, 1)}
         # 1. Read without running (under a second): shown at once, never a reason to skip the machine
         read = lookout.read(out + "/repo.tar")
         info["read"] = read
@@ -286,6 +295,13 @@ def scan(source, on_pass=None, private=False, quick=False, mine=None):
                         break
         info["read"] = read + later.result()
     except fetch.Refused as e:
+        # A package could not be downloaded (npm and PyPI take malware down): is it known malware?
+        bad = lookout.osv_project(out)
+        if bad:
+            if on_pass:
+                on_pass("osv", {"bad": bad})
+            return {"verdict": "CAUGHT", "facts": ",".join(f"known-malware:{n}@{v or 'any'}:{i}" for _, n, v, i in bad)[:200], "known_malware": bad,
+                    "suspect": [], "passes": {}, "why": f"{e}; a package it depends on is known malware (OSV.dev)", "seconds": round(time.time() - t, 1)}
         return {"verdict": "NOT TESTED", "why": str(e), "seconds": round(time.time() - t, 1)}
     finally:
         if later:
