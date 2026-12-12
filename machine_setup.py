@@ -176,8 +176,11 @@ def shell_block(marks, func, comment, on=True):
 
 def git_guard(on=True):
     """git clone tested first."""
-    func = f'git() {{ if [ "$1" = clone ]; then shift; python3 "{HERE}/honeyclone.py" clone "$@"; else command git "$@"; fi; }}'
-    shell_block(GUARD, func, "git clone is tested by Honeyclone first. Skip it once: command git clone ...", on)
+    func = (f'git() {{ if [ "$1" = clone ]; then shift; python3 "{HERE}/honeyclone.py" clone "$@"; '
+            f'elif [ "$1" = pull ] || [ "$1" = merge ]; then python3 "{HERE}/honeyclone.py" "$@" || return $?; local a=(); '
+            'for x in "$@"; do case "$x" in --hc-*) ;; *) a+=("$x") ;; esac; done; command git "${a[@]}"; '
+            'else command git "$@"; fi; }')
+    shell_block(GUARD, func, "git clone, pull and merge are tested by Honeyclone first. Skip it once: command git ...", on)
     if on:
         say("On Windows (PowerShell), add this line to your profile (notepad $PROFILE):")
         say(f"  . \"{HERE.replace('/mnt/c/', 'C:/')}/tools/guard/git-guard.ps1\"")

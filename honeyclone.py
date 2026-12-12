@@ -2,6 +2,7 @@
 
     python3 honeyclone.py setup          (once: checks the computer, gets the machine)
     python3 honeyclone.py clone <link>   (git clone, tested first; see clone_guard.py)
+    python3 honeyclone.py pull | merge   (git pull and git merge, tested first; see pull_guard.py)
     python3 honeyclone.py npm install    (npm, tested first; see npm_guard.py)
     python3 honeyclone.py check <folder> (for editors: no question, the answer as one JSON line)
     python3 honeyclone.py agent claude   (a Claude Code or Cursor hook; see agent_guard.py)
@@ -215,6 +216,9 @@ if __name__ == "__main__":
     if args[:1] == ["clone"]:  # git clone, tested first (clone_guard.py)
         import clone_guard
         sys.exit(clone_guard.main(args[1:]))
+    if args[:1] in (["pull"], ["merge"]):  # git pull and git merge, tested first (pull_guard.py)
+        import pull_guard
+        sys.exit(pull_guard.main(args[0], args[1:]))
     if args[:1] == ["npm"]:  # npm install, test, start ..., tested first (npm_guard.py)
         import npm_guard
         sys.exit(npm_guard.main(args[1:]))

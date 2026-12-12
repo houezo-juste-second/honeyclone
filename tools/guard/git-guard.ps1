@@ -18,6 +18,15 @@ function git {
         if ($env:BR_MACHINES -and ($env:WSLENV -notmatch "BR_MACHINES")) { $env:WSLENV = (@($env:WSLENV, "BR_MACHINES") | Where-Object { $_ }) -join ":" }
         # The test runs in WSL; the clone itself is made by Git for Windows, in this folder
         wsl.exe -d $distro --cd "$PWD" --exec python3 $py clone --git=git.exe @rest
+    } elseif ($args.Count -ge 1 -and ($args[0] -eq "pull" -or $args[0] -eq "merge")) {
+        # git pull and git merge: the commits that arrive are tested first when they change files that run code
+        $distro = if ($env:HONEYCLONE_DISTRO) { $env:HONEYCLONE_DISTRO } else { "Ubuntu" }
+        $py = (wsl.exe -d $distro --exec wslpath -a (($global:HoneycloneRoot -replace "\\", "/") + "/honeyclone.py")).Trim()
+        $rest = @($args | Select-Object -Skip 1)
+        wsl.exe -d $distro --cd "$PWD" --exec python3 $py $args[0] --git=git.exe @rest
+        if ($LASTEXITCODE -ne 0) { return }
+        $real = @($args | Where-Object { -not "$_".StartsWith("--hc-") })
+        & git.exe @real
     } else {
         & git.exe @args
     }

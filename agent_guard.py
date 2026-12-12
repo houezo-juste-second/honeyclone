@@ -104,6 +104,9 @@ def decide(command, cwd):
         here = os.path.abspath(os.path.join(cwd, sub)) if sub else cwd
         if tool == "git" and args[:1] == ["clone"]:
             p = clone_plan(args[1:])
+        elif tool == "git" and args[:1] in (["pull"], ["merge"]):
+            import pull_guard
+            p = pull_guard.plan(args[0], args[1:], here)
         elif tool == "npm":
             p = npm_plan(args, here)
         elif tool in TOOLS:

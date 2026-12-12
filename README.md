@@ -43,7 +43,7 @@ A funnel: each step answers as soon as it can, and the fast steps never let code
 
 | Part | Files |
 |---|---|
-| Install, and `git clone` and `npm` tested first | `clone_guard.py` (`honeyclone.py clone`), `npm_guard.py` (`honeyclone.py npm`), `run_guard.py` (`honeyclone.py guard <tool>`), `editors/vscode/` (VS Code extension, `honeyclone.py check`), `agent_guard.py` and `mcp_server.py` (AI agents), `tools/guard/git-guard.ps1` (PowerShell), `machine_setup.py` (`honeyclone.py setup`), `machine.json` (the published machine and its SHA-256), `tools/release/` (prepares a release, publishes nothing) |
+| Install, and `git clone` and `npm` tested first | `clone_guard.py` (`honeyclone.py clone`), `pull_guard.py` (`honeyclone.py pull`, `merge`), `npm_guard.py` (`honeyclone.py npm`), `run_guard.py` (`honeyclone.py guard <tool>`), `editors/vscode/` (VS Code extension, `honeyclone.py check`), `agent_guard.py` and `mcp_server.py` (AI agents), `tools/guard/git-guard.ps1` (PowerShell), `machine_setup.py` (`honeyclone.py setup`), `machine.json` (the published machine and its SHA-256), `tools/release/` (prepares a release, publishes nothing) |
 | Local app (web UI on `127.0.0.1:8411`) | `app.py`, `app/` |
 | Fetching code and packages, all checked by hash | `fetch.py` (git, npm), `lockfiles.py` (npm, yarn 1, yarn berry, pnpm 5-9), `pyfetch.py` (PyPI), `gofetch.py` (Go modules, h1 dirhash), `rustfetch.py` (crates.io, sha256), `solfetch.py` (Solidity compilers) |
 | Reading first, and known code | `lookout.py`: signs found by reading (in memory, nothing unpacked or run), GuardDog when installed, the circles' alerts on Gno |
@@ -159,6 +159,15 @@ Then, in any folder, `git clone <link>` tests the project before anything lands 
 | NOTHING SEEN | cloned |
 
 Git then clones the very commit that was tested: if the project changed in between, the new folder is removed and you are told. Only `git clone` typed in a terminal is caught: other git commands and scripts are not touched. Skip the guard once with `command git clone` (bash, zsh) or `git.exe clone` (PowerShell). Remove it: `python3 honeyclone.py setup --git-guard-off`.
+
+### `git pull` and `git merge`, tested first
+
+An attacker does not need to be a stranger: a collaborator whose computer was attacked pushes a commit that carries the attack, and it lands in your folder with `git pull`. With the git guard on, `git pull` and `git merge` first fetch the commits (nothing changes in your folder), then:
+
+- they change no file that can run code (manifests, lock files, build scripts, git hooks, editor and CI settings): git goes on at once. Ordinary code from someone else is tested anyway by the next `npm test`, `cargo build` or `make`, because the guards see the new commits;
+- otherwise the version that arrives is tested in the sealed machine first: CAUGHT merges nothing (`--hc-force` merges anyway), SUSPECT and NOT TESTED ask.
+
+The AI agents' hook does the same for an agent's `git pull` and `git merge`.
 
 Every test runs all its passes by default. `--quick` stops after two clean passes when the reading found no sign and nothing hints at Windows, a Mac or a date: faster, less sure, and the answer says so.
 
