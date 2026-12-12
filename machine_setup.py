@@ -10,6 +10,8 @@
     python3 honeyclone.py setup --tools-guard  # also: npx, yarn, pnpm, pip, cargo, go, forge, make
     python3 honeyclone.py setup --tools-guard-off
     python3 honeyclone.py setup --agent-guard  # prints the hook and MCP settings for AI agents (changes nothing)
+    python3 honeyclone.py setup --guards     # every guard at once: git, npm and the other tools
+    python3 honeyclone.py status             # what is on and ready
 
 1. Checks what the computer needs: Linux or WSL 2, KVM, QEMU, squashfs-tools.
    What is missing is named, with the command that installs it: nothing is
@@ -229,7 +231,33 @@ def agent_guard():
     say(json.dumps({"mcpServers": {"honeyclone": {"command": cmd, "args": args}}}, indent=2))
 
 
+def status():
+    """What is on and ready on this computer, in plain words."""
+    import vm
+    rc = "".join(open(os.path.expanduser(f)).read() for f in ("~/.bashrc", "~/.zshrc") if os.path.exists(os.path.expanduser(f)))
+    ready = os.path.exists(vm.DISK) and os.path.exists(vm.KERNEL)
+    say("Honeyclone on this computer:")
+    say(f"  sealed machine      {'ready' if ready else 'not ready: run  honeyclone setup'}")
+    say(f"  machines at a time  {vm.machines()} (counted from free memory; BR_MACHINES sets it)")
+    for marks, what in ((GUARD, "git clone, pull, merge"), (NPM_GUARD, "npm"), (TOOLS_GUARD, "npx, yarn, pnpm, pip, uv, cargo, go, forge, make")):
+        say(f"  guard {what:50} {'on' if marks[0] in rc else 'off'}  (bash, zsh)")
+    try:
+        data = json.load(open(os.path.expanduser("~/.honeyclone/verdicts.json")))
+    except (OSError, ValueError):
+        data = {}
+    counts = {}
+    for v in data.values():
+        counts[v.get("verdict")] = counts.get(v.get("verdict"), 0) + 1
+    say(f"  verdicts kept       {len(data)}" + (" (" + ", ".join(f"{n} {k.lower()}" for k, n in sorted(counts.items())) + ")" if counts else ""))
+    say("  Windows PowerShell: the guards are on when your profile loads tools/guard/git-guard.ps1")
+    return 0
+
+
 def main(args):
+    if args[:1] == ["--status"]:
+        return status()
+    if "--guards" in args:  # every guard at once
+        args = list(args) + ["--git-guard", "--npm-guard", "--tools-guard"]
     if "--agent-guard" in args:
         agent_guard()
         return 0
@@ -253,6 +281,8 @@ def main(args):
     if "--build" in args:
         vm.build()
         open(os.path.join(vm.VM_DIR, DONE), "w").write("built on this computer\n")
+    elif os.path.exists(vm.DISK) and os.path.exists(vm.KERNEL):  # already here: kept (setup --build makes it again)
+        say("Sealed machine already here: kept.")
     else:
         spec = json.load(open(os.path.join(HERE, "machine.json")))
         if not get_machine(vm.VM_DIR, spec):
@@ -270,6 +300,8 @@ def main(args):
         npm_guard()
     if "--tools-guard" in args:
         tools_guard()
+    if "--guards" in args:
+        say("For AI agents, see:  honeyclone setup --agent-guard")
     say("Done. Try it: honeyclone https://github.com/<name>/<project>")
     return 0
 

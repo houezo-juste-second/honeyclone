@@ -1,6 +1,7 @@
 """Honeyclone on the command line: test an unknown project before you open it.
 
-    python3 honeyclone.py setup          (once: checks the computer, gets the machine)
+    python3 honeyclone.py setup          (once: checks the computer, gets the machine; --guards turns every guard on)
+    python3 honeyclone.py status         (what is on and ready)
     python3 honeyclone.py clone <link>   (git clone, tested first; see clone_guard.py)
     python3 honeyclone.py pull | merge   (git pull and git merge, tested first; see pull_guard.py)
     python3 honeyclone.py npm install    (npm, tested first; see npm_guard.py)
@@ -210,6 +211,9 @@ def exit_code(verdict, fail_on="caught"):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
+    if args[:1] == ["status"]:  # what is on and ready (machine_setup.py)
+        import machine_setup
+        sys.exit(machine_setup.main(["--status"]))
     if args[:1] == ["setup"]:  # get this computer ready (machine_setup.py)
         import machine_setup
         sys.exit(machine_setup.main(args[1:]))

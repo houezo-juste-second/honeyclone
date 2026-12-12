@@ -138,6 +138,8 @@ On Linux, or Windows with WSL 2 (tested on Windows 11, Ubuntu 24.04). Mac is not
 git clone https://github.com/houezo-juste-second/honeyclone && cd honeyclone
 python3 honeyclone.py setup            # checks the computer, downloads the machine, gives it its own keys
 python3 honeyclone.py setup --scanner  # the same, plus GuardDog for the reading step
+python3 honeyclone.py setup --guards   # every guard at once: git clone, pull, merge, npm and the other tools
+python3 honeyclone.py status           # what is on and ready on this computer
 honeyclone https://github.com/<name>/<project>
 ```
 
