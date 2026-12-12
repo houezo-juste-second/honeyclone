@@ -17,6 +17,8 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+      - name: Guard decisions (no machine needed)
+        run: python3 -m unittest -v tests/test_guards.py
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - run: echo "HC_NODE20=$(command -v node)" >> "$GITHUB_ENV"
