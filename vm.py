@@ -217,7 +217,7 @@ def scan(source, on_pass=None, private=False, quick=False, mine=None):
             facts = ",".join(f"known-malware:{n}@{v or 'any'}:{i}" for _, n, v, i in bad)[:200]
             if on_pass:
                 on_pass("osv", {"bad": bad})
-            return {"verdict": "CAUGHT", "facts": facts, "known_malware": bad, "suspect": [], **info, "passes": {},
+            return {"verdict": "CAUGHT", "facts": facts, "answer": witness_answer("CAUGHT", facts), "known_malware": bad, "suspect": [], **info, "passes": {},
                     "why": "; ".join(info["notes"] + ["a package it depends on is known malware (OSV.dev)"]),
                     "partial": info["missing"][:12], "seconds": round(time.time() - t, 1)}
         # 1. Read without running (under a second): shown at once, never a reason to skip the machine
@@ -300,7 +300,7 @@ def scan(source, on_pass=None, private=False, quick=False, mine=None):
         if bad:
             if on_pass:
                 on_pass("osv", {"bad": bad})
-            return {"verdict": "CAUGHT", "facts": ",".join(f"known-malware:{n}@{v or 'any'}:{i}" for _, n, v, i in bad)[:200], "known_malware": bad,
+            return {"verdict": "CAUGHT", "facts": ",".join(f"known-malware:{n}@{v or 'any'}:{i}" for _, n, v, i in bad)[:200], "answer": "caught:known-malware", "known_malware": bad,
                     "suspect": [], "passes": {}, "why": f"{e}; a package it depends on is known malware (OSV.dev)", "seconds": round(time.time() - t, 1)}
         return {"verdict": "NOT TESTED", "why": str(e), "seconds": round(time.time() - t, 1)}
     finally:
@@ -325,7 +325,7 @@ def scan(source, on_pass=None, private=False, quick=False, mine=None):
     suspect = suspects(info.get("read", []), runs)
     if worst != "CAUGHT" and suspect:
         worst = "SUSPECT"
-    return {"verdict": worst, "facts": facts, "suspect": suspect, "why": "; ".join(info["notes"]), **info, "passes": runs, "seconds": round(time.time() - t, 1)}
+    return {"verdict": worst, "facts": facts, "answer": witness_answer(worst, facts), "suspect": suspect, "why": "; ".join(info["notes"]), **info, "passes": runs, "seconds": round(time.time() - t, 1)}
 
 
 def scanner_step(path, scan_with, on_pass, t):
@@ -360,6 +360,26 @@ def describe(runs, opened):
     out += ["ran-download:" + c for c in sorted({c for r in runs.values() for c in r.get("ran_downloads", [])})]
     out += ["tests-sent-to:" + c for c in sorted({c for r in runs.values() for c in r.get("uploads_in_tests", [])})]
     return ",".join(re.sub(r"[^a-z0-9./:,_-]", "-", x.lower()) for x in out)[:200]
+
+
+# The sealed answer of a witness: what kinds of things the code did, not where
+# or when. Paths, hosts, the phase (install or tests) and which machine caught
+# it first can differ between two honest witnesses; these kinds do not.
+# Tests calling their own service are told, not judged: not in the answer.
+KINDS = {"read": "secrets", "changed": "persists", "spread": "spreads", "leaked": "machine-name", "sent-to": "collector",
+         "sent-data-to": "uploads", "sabotage": "sabotage", "ran": "os-commands", "ran-download": "downloads-code",
+         "registry": "registry", "known-malware": "known-malware", "sent": "secrets"}
+
+
+def witness_answer(verdict, facts):
+    """caught:<kinds, sorted> for CAUGHT, none otherwise: the same for every
+    honest witness of the same version, so three of them can agree on Gno."""
+    if verdict != "CAUGHT":
+        return "none"
+    kinds = {KINDS[f.split(":")[0]] for f in (facts or "").split(",") if f.split(":")[0] in KINDS}
+    if len(kinds) > 1:  # an upload's phase (install or tests) can differ between witnesses: kept only when it is the sole reason
+        kinds.discard("uploads")
+    return "caught:" + (",".join(sorted(kinds)) or "unknown")
 
 
 def pack(folder):

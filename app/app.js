@@ -205,7 +205,7 @@ function finish(s) {
   $("output").textContent = out;
   if (r.verdict === "CAUGHT" && r.tree) {
     $("share").hidden = false;
-    $("sharecode").textContent = `${r.tree} ${r.facts}`;
+    $("sharecode").textContent = `${r.tree} ${r.answer || r.facts}`;  // the stable answer witnesses seal
     $("sharetext").textContent = s.private
       ? "This project is private: the result stays on this computer. Witnesses can only confirm it if they get access to the same version."
       : "One test is not proof. Three witnesses of a circle test the same version on their own, then the alert becomes public on Gno and nobody can erase it.";

@@ -125,7 +125,7 @@ def summary(source, r):
     if r.get("partial"):
         lines += ["Not tried: " + "; ".join(r["partial"]), ""]
     if r.get("tree"):
-        lines += [f"Code fingerprint: `{r['tree']}`", "", f"Line for witnesses: `{r['tree']} {r['facts']}`", ""]
+        lines += [f"Code fingerprint: `{r['tree']}`", "", f"Line for witnesses: `{r['tree']} {r.get('answer') or r['facts']}`", ""]
     return "\n".join(lines)
 
 
@@ -186,7 +186,7 @@ def main(source, private=False, summary_to=None, quick=False):
             print("::warning::Honeyclone: SUSPECT - " + "; ".join(signs(r["suspect"]))[:900])
     if r.get("tree"):
         print(f"Code fingerprint: {r['tree']}")
-        print(f"Facts for witnesses: {r['facts']}")
+        print(f"Line for witnesses: {r['tree']} {r.get('answer') or r['facts']}")
     if summary_to:
         open(summary_to, "a").write(summary(source, r) + "\n")
     print(f"Total: {round(time.time() - start)} s")

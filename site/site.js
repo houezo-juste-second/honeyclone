@@ -33,8 +33,13 @@ const SAID = {
   "tests-sent-to": (d) => `its tests sent data to ${d} (told, not judged: tests may call their own service)`,
   sent: () => "sent a fake secret out",
 };
+const KIND_WORDS = { secrets: "opened fake secrets", persists: "set itself to come back later", spreads: "slipped into another project's commits",
+  "machine-name": "sent the computer's name out", collector: "called a service made to collect what scripts send", uploads: "sent data out while installing or loading",
+  sabotage: "tried to break the test", "os-commands": "ran hidden system commands", "downloads-code": "downloaded code and ran it",
+  registry: "swapped the package registry", "known-malware": "depends on known malware (osv.dev)", unknown: "did what installed code must never do" };
 function plainFacts(facts) {
   if (!facts || facts === "none") return [];
+  if (facts.startsWith("caught:")) return facts.slice(7).split(",").filter(Boolean).map((k) => KIND_WORDS[k] || k);  // a witness answer
   return facts.split(",").filter(Boolean).map((f) => {
     const kind = f.startsWith("leaked:machine-name:") ? "leaked:machine-name" : f.split(":")[0];
     const detail = f.slice(kind.length + 1);
