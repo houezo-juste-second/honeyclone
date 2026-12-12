@@ -3,6 +3,7 @@
     python3 honeyclone.py setup          (once: checks the computer, gets the machine)
     python3 honeyclone.py clone <link>   (git clone, tested first; see clone_guard.py)
     python3 honeyclone.py npm install    (npm, tested first; see npm_guard.py)
+    python3 honeyclone.py check <folder> (for editors: no question, the answer as one JSON line)
     python3 honeyclone.py https://github.com/name/project
     python3 honeyclone.py ./some/folder
     python3 honeyclone.py --private https://github.com/me/secret-project
@@ -208,6 +209,9 @@ if __name__ == "__main__":
     if args[:1] == ["npm"]:  # npm install, test, start ..., tested first (npm_guard.py)
         import npm_guard
         sys.exit(npm_guard.main(args[1:]))
+    if args[:1] == ["check"] and len(args) > 1:  # for editors: a folder, no question, the answer as JSON
+        import npm_guard
+        sys.exit(npm_guard.check(args[1], "--quick" in args))
     if args[:1] == ["guard"] and len(args) > 1:  # npx, yarn, pnpm, pip, cargo, go, forge, make (run_guard.py)
         import run_guard
         sys.exit(run_guard.main(args[1], args[2:]))

@@ -138,14 +138,14 @@ def remembered(key):
     return None
 
 
-def remember(key, verdict, what):
+def remember(key, verdict, what, details=None):
     if verdict not in KEEP:
         return  # SUSPECT and NOT TESTED are asked again each time
     try:
         data = json.load(open(CACHE))
     except (OSError, ValueError):
         data = {}
-    data[key] = {"verdict": verdict, "at": int(time.time()), "what": what}
+    data[key] = {"verdict": verdict, "at": int(time.time()), "what": what, **(details or {})}
     os.makedirs(os.path.dirname(CACHE), exist_ok=True)
     tmp = CACHE + ".tmp"
     json.dump(data, open(tmp, "w"), indent=1)
@@ -240,6 +240,34 @@ def judge(key, what, tmp, folder, tool, cmd, force=False, quick=False):
         print(f"{tool} was not run.")
         return 1
     return 0
+
+
+def check(folder, quick=False):
+    """For editors (the VS Code extension): test a folder without asking
+    anything, print the steps on stderr and the answer as one JSON line on
+    stdout. The verdict is kept like the guards keep it, and a folder already
+    tested answers at once."""
+    import vm, honeyclone
+    folder = os.path.abspath(folder)
+    key = project_key(folder)
+    old = remembered(key)
+    if old:
+        print(json.dumps({"verdict": old["verdict"], "cached": True, "at": old["at"], "facts": old.get("facts", []), "signs": old.get("signs", []), "why": old.get("why", "")}))
+        return 2 if old["verdict"] == "CAUGHT" else 0
+    tmp, copy = copy_project(folder)
+    start = time.time()
+    out = sys.stdout
+    sys.stdout = sys.stderr  # the steps go to the editor's log, the answer stays alone on stdout
+    try:
+        r = vm.scan(copy, on_pass=honeyclone.stepper(start), quick=quick, mine=vm.my_system())
+    finally:
+        sys.stdout = out
+        shutil.rmtree(tmp, ignore_errors=True)
+    said = {"facts": honeyclone.plain(r.get("facts")), "signs": honeyclone.signs(r.get("suspect") or []), "why": r.get("why") or ""}
+    if not r.get("quick"):
+        remember(key, r["verdict"], "the folder " + folder, said)
+    print(json.dumps({"verdict": r["verdict"], "cached": False, "seconds": round(time.time() - start), "quick": bool(r.get("quick")), **said}))
+    return 2 if r["verdict"] == "CAUGHT" else 0
 
 
 if __name__ == "__main__":

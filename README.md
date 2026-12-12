@@ -43,7 +43,7 @@ A funnel: each step answers as soon as it can, and the fast steps never let code
 
 | Part | Files |
 |---|---|
-| Install, and `git clone` and `npm` tested first | `clone_guard.py` (`honeyclone.py clone`), `npm_guard.py` (`honeyclone.py npm`), `run_guard.py` (`honeyclone.py guard <tool>`), `tools/guard/git-guard.ps1` (PowerShell), `machine_setup.py` (`honeyclone.py setup`), `machine.json` (the published machine and its SHA-256), `tools/release/` (prepares a release, publishes nothing) |
+| Install, and `git clone` and `npm` tested first | `clone_guard.py` (`honeyclone.py clone`), `npm_guard.py` (`honeyclone.py npm`), `run_guard.py` (`honeyclone.py guard <tool>`), `editors/vscode/` (VS Code extension, `honeyclone.py check`), `tools/guard/git-guard.ps1` (PowerShell), `machine_setup.py` (`honeyclone.py setup`), `machine.json` (the published machine and its SHA-256), `tools/release/` (prepares a release, publishes nothing) |
 | Local app (web UI on `127.0.0.1:8411`) | `app.py`, `app/` |
 | Fetching code and packages, all checked by hash | `fetch.py` (git, npm), `lockfiles.py` (npm, yarn 1, yarn berry, pnpm 5-9), `pyfetch.py` (PyPI), `gofetch.py` (Go modules, h1 dirhash), `rustfetch.py` (crates.io, sha256), `solfetch.py` (Solidity compilers) |
 | Reading first, and known code | `lookout.py`: signs found by reading (in memory, nothing unpacked or run), GuardDog when installed, the circles' alerts on Gno |
@@ -178,6 +178,10 @@ python3 honeyclone.py setup --npm-guard   # bash and zsh (Linux, WSL)
 | anything else (`view`, `ls`, `config`, `login` ...) | nothing: straight to npm |
 
 CAUGHT stops npm (`--hc-force` runs it anyway; npm's own `--force` means something else). SUSPECT and NOT TESTED ask first. A version already tested is not tested again: `~/.honeyclone/verdicts.json` keeps NOTHING SEEN for 30 days and CAUGHT for good, so the second `npm install` of the same project starts at once. Skip the guard once with `command npm` (bash, zsh) or `npm.cmd` (PowerShell); remove it with `python3 honeyclone.py setup --npm-guard-off`.
+
+### In VS Code
+
+`editors/vscode/` is an extension: when you open a folder VS Code does not trust yet, it offers to test it in the sealed machine before you trust it (Restricted Mode keeps the folder's code off meanwhile). CAUGHT shows a red window and a button to close the folder; NOTHING SEEN a button to trust it. Install and settings: [`editors/vscode/README.md`](editors/vscode/README.md).
 
 ### The other tools: npx, yarn, pnpm, pip, cargo, go, forge, make
 
