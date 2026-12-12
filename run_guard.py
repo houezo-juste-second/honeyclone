@@ -100,6 +100,20 @@ def crate_project(name, version=None):
     return tmp, dest
 
 
+def repo_plan(link, ref=None, cmd="install"):
+    """A git link given to pip, uv or cargo (git+https://host/name/project@ref,
+    cargo install --git URL): the repository behind it is tested, as git clone does."""
+    link = re.sub(r"^git\+", "", link)
+    link, _, frag = link.partition("#")  # pip's #egg=... or #subdirectory=...: not a branch
+    if not ref and re.match(r"^https://", link) and link.count("@") == 1:
+        link, _, ref = link.rpartition("@")  # git+https://host/x/y@v1.2
+    if not re.match(r"^(https://|git@)", link):
+        return None
+    tmp = tempfile.mkdtemp(prefix="hc-guard-")  # nothing in it: the code is fetched from the link
+    source = link + ("#" + ref if ref else "")
+    return "clone:" + source, f"the repository {link}" + (f" ({ref})" if ref else ""), tmp, source, cmd
+
+
 def this_project(here, marks):
     """The project in this folder, if it has one of the files the tool reads."""
     if not any(os.path.exists(os.path.join(here, m)) for m in marks):
@@ -152,6 +166,9 @@ def plan(tool, args, here):
             folder = os.path.abspath(os.path.join(here, local[0])) if local else os.path.dirname(os.path.abspath(os.path.join(here, reqs[0])))
             tmp, copy = g.copy_project(folder)
             return g.project_key(folder), "this project" if folder == here else f"the folder {folder}", tmp, copy, "install"
+        links = [s for s in specs if re.match(r"^git\+", s)]
+        if links:  # a git link: the repository is tested (the other names come with it if any)
+            return repo_plan(links[0]) or f"unknown:{links[0]}"
         names = [s for s in specs if not re.match(r"^(git\+|https?:|file:)", s)]
         if not names:
             return f"unknown:{' '.join(specs)}" if specs else None
@@ -171,14 +188,21 @@ def plan(tool, args, here):
             if specs:
                 tmp, folder = python_project(specs)
                 return "pip:" + " ".join(sorted(specs)), "the Python package" + ("s " if len(specs) > 1 else " ") + ", ".join(specs), tmp, folder, "add"
-            return f"unknown:{' '.join(pos[1:])}" if pos[1:] else None  # a git link or a file: cannot be tested, ask
+            links = [a for a in pos[1:] if re.match(r"^git\+", a)]
+            if links:
+                return repo_plan(links[0], cmd="add") or f"unknown:{links[0]}"
+            return f"unknown:{' '.join(pos[1:])}" if pos[1:] else None  # a file or a folder link: cannot be tested, ask
         if cmd in ("sync", "run", "build"):
             t = this_project(here, ("pyproject.toml", "uv.lock", "requirements.txt", "setup.py"))
             return t + (cmd,) if t else None
         return None
     marks, words = {"cargo": (("Cargo.toml",), CARGO), "go": (("go.mod",), GO), "forge": (("foundry.toml",), FORGE),
                     "make": (("Makefile", "makefile", "GNUmakefile"), None)}.get(tool, ((), set()))
-    if tool == "cargo" and cmd == "install" and len(pos) > 1 and not any(a in args for a in ("--path", "--git")):
+    if tool == "cargo" and cmd == "install" and "--git" in args:
+        url = args[args.index("--git") + 1] if args.index("--git") + 1 < len(args) else ""
+        ref = next((args[i + 1] for i, a in enumerate(args[:-1]) if a in ("--branch", "--tag", "--rev")), None)
+        return repo_plan(url, ref) or f"unknown:{url}"
+    if tool == "cargo" and cmd == "install" and len(pos) > 1 and "--path" not in args:
         version = next((args[i + 1] for i, a in enumerate(args[:-1]) if a == "--version"), None)
         name, _, at = pos[1].partition("@")
         tmp, folder = crate_project(name, version or at or None)
