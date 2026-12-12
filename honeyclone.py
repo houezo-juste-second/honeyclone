@@ -2,6 +2,7 @@
 
     python3 honeyclone.py setup          (once: checks the computer, gets the machine)
     python3 honeyclone.py clone <link>   (git clone, tested first; see clone_guard.py)
+    python3 honeyclone.py npm install    (npm, tested first; see npm_guard.py)
     python3 honeyclone.py https://github.com/name/project
     python3 honeyclone.py ./some/folder
     python3 honeyclone.py --private https://github.com/me/secret-project
@@ -204,6 +205,9 @@ if __name__ == "__main__":
     if args[:1] == ["clone"]:  # git clone, tested first (clone_guard.py)
         import clone_guard
         sys.exit(clone_guard.main(args[1:]))
+    if args[:1] == ["npm"]:  # npm install, test, start ..., tested first (npm_guard.py)
+        import npm_guard
+        sys.exit(npm_guard.main(args[1:]))
     private = "--private" in args
     quick = "--quick" in args
     summary_to = next((a.split("=", 1)[1] for a in args if a.startswith("--summary=")), None)

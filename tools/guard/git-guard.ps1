@@ -1,4 +1,4 @@
-# Honeyclone git guard for PowerShell on Windows: `git clone <link>` is tested
+# Honeyclone guard for PowerShell on Windows: `git clone <link>` (and npm, below) is tested
 # in the sealed machine (in WSL) before anything lands in your folder.
 #
 #   Turn it on in every new terminal:  add this line to your profile (notepad $PROFILE)
@@ -21,4 +21,17 @@ function git {
     } else {
         & git.exe @args
     }
+}
+
+# npm, tested first: install, ci, update, test, start, run ... (npm_guard.py
+# decides in WSL; then the real npm of Windows runs, here). Skip it once: npm.cmd ...
+# --hc-force runs npm even after CAUGHT; --hc-quick asks for the quick test.
+function npm {
+    $distro = if ($env:HONEYCLONE_DISTRO) { $env:HONEYCLONE_DISTRO } else { "Ubuntu" }
+    $py = (wsl.exe -d $distro --exec wslpath -a (($global:HoneycloneRoot -replace "\\", "/") + "/honeyclone.py")).Trim()
+    if ($env:BR_MACHINES -and ($env:WSLENV -notmatch "BR_MACHINES")) { $env:WSLENV = (@($env:WSLENV, "BR_MACHINES") | Where-Object { $_ }) -join ":" }
+    wsl.exe -d $distro --cd "$PWD" --exec python3 $py npm @args
+    if ($LASTEXITCODE -ne 0) { return }
+    $real = @($args | Where-Object { -not "$_".StartsWith("--hc-") })
+    & npm.cmd @real
 }

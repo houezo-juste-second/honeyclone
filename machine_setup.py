@@ -5,6 +5,8 @@
     python3 honeyclone.py setup --build      # build the machine here instead of downloading it
     python3 honeyclone.py setup --git-guard  # also: `git clone` tests the project first (bash, zsh)
     python3 honeyclone.py setup --git-guard-off
+    python3 honeyclone.py setup --npm-guard  # also: npm install, ci, test, start, run test the code first
+    python3 honeyclone.py setup --npm-guard-off
 
 1. Checks what the computer needs: Linux or WSL 2, KVM, QEMU, squashfs-tools.
    What is missing is named, with the command that installs it: nothing is
@@ -149,30 +151,50 @@ def command():
 
 
 GUARD = ("# >>> honeyclone git guard >>>", "# <<< honeyclone git guard <<<")
+NPM_GUARD = ("# >>> honeyclone npm guard >>>", "# <<< honeyclone npm guard <<<")
 
 
-def git_guard(on=True):
-    """git clone tested first, in bash and zsh (a function: scripts are not affected).
-    Between the two marker lines only, so it can be removed cleanly."""
-    func = f'git() {{ if [ "$1" = clone ]; then shift; python3 "{HERE}/honeyclone.py" clone "$@"; else command git "$@"; fi; }}'
+def shell_block(marks, func, comment, on=True):
+    """A function in bash and zsh (scripts are not affected), between two
+    marker lines only, so it can be removed cleanly."""
     for rc in ("~/.bashrc", "~/.zshrc"):
         path = os.path.expanduser(rc)
         if not os.path.exists(path) and not (on and rc == "~/.bashrc"):
             continue
         text = open(path).read() if os.path.exists(path) else ""
-        text = re.sub(re.escape(GUARD[0]) + r".*?" + re.escape(GUARD[1]) + r"\n?", "", text, flags=re.S)
+        text = re.sub(re.escape(marks[0]) + r".*?" + re.escape(marks[1]) + r"\n?", "", text, flags=re.S)
         if on:
-            text = text.rstrip("\n") + f"\n{GUARD[0]}\n# git clone is tested by Honeyclone first. Skip it once: command git clone ...\n{func}\n{GUARD[1]}\n"
+            text = text.rstrip("\n") + f"\n{marks[0]}\n# {comment}\n{func}\n{marks[1]}\n"
         open(path, "w").write(text)
         say(f"{'Guard on' if on else 'Guard removed'} in {rc}" + (" (open a new terminal)" if on else ""))
+
+
+def git_guard(on=True):
+    """git clone tested first."""
+    func = f'git() {{ if [ "$1" = clone ]; then shift; python3 "{HERE}/honeyclone.py" clone "$@"; else command git "$@"; fi; }}'
+    shell_block(GUARD, func, "git clone is tested by Honeyclone first. Skip it once: command git clone ...", on)
     if on:
         say("On Windows (PowerShell), add this line to your profile (notepad $PROFILE):")
         say(f"  . \"{HERE.replace('/mnt/c/', 'C:/')}/tools/guard/git-guard.ps1\"")
 
 
+def npm_guard(on=True):
+    """npm install, ci, test, start, run ... tested first (npm_guard.py decides,
+    then the real npm runs, without the --hc-... words that are Honeyclone's)."""
+    func = (f'npm() {{ python3 "{HERE}/honeyclone.py" npm "$@" || return $?; local a=(); '
+            'for x in "$@"; do case "$x" in --hc-*) ;; *) a+=("$x") ;; esac; done; command npm "${a[@]}"; }')
+    shell_block(NPM_GUARD, func, "npm runs code only once Honeyclone tested it. Skip it once: command npm ...", on)
+    if on:
+        say("On Windows (PowerShell), the same file guards npm too:")
+        say(f"  . \"{HERE.replace('/mnt/c/', 'C:/')}/tools/guard/git-guard.ps1\"")
+
+
 def main(args):
-    if "--git-guard-off" in args:
-        git_guard(False)
+    if "--git-guard-off" in args or "--npm-guard-off" in args:
+        if "--git-guard-off" in args:
+            git_guard(False)
+        if "--npm-guard-off" in args:
+            npm_guard(False)
         return 0
     import vm
     lack = check()
@@ -199,6 +221,8 @@ def main(args):
     command()
     if "--git-guard" in args:
         git_guard()
+    if "--npm-guard" in args:
+        npm_guard()
     say("Done. Try it: honeyclone https://github.com/<name>/<project>")
     return 0
 

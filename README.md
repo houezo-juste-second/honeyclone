@@ -43,7 +43,7 @@ A funnel: each step answers as soon as it can, and the fast steps never let code
 
 | Part | Files |
 |---|---|
-| Install, and `git clone` tested first | `clone_guard.py` (`honeyclone.py clone`), `tools/guard/git-guard.ps1` (PowerShell), `machine_setup.py` (`honeyclone.py setup`), `machine.json` (the published machine and its SHA-256), `tools/release/` (prepares a release, publishes nothing) |
+| Install, and `git clone` and `npm` tested first | `clone_guard.py` (`honeyclone.py clone`), `npm_guard.py` (`honeyclone.py npm`), `tools/guard/git-guard.ps1` (PowerShell), `machine_setup.py` (`honeyclone.py setup`), `machine.json` (the published machine and its SHA-256), `tools/release/` (prepares a release, publishes nothing) |
 | Local app (web UI on `127.0.0.1:8411`) | `app.py`, `app/` |
 | Fetching code and packages, all checked by hash | `fetch.py` (git, npm), `lockfiles.py` (npm, yarn 1, yarn berry, pnpm 5-9), `pyfetch.py` (PyPI), `gofetch.py` (Go modules, h1 dirhash), `rustfetch.py` (crates.io, sha256), `solfetch.py` (Solidity compilers) |
 | Reading first, and known code | `lookout.py`: signs found by reading (in memory, nothing unpacked or run), GuardDog when installed, the circles' alerts on Gno |
@@ -159,6 +159,25 @@ Then, in any folder, `git clone <link>` tests the project before anything lands 
 | NOTHING SEEN | cloned |
 
 Git then clones the very commit that was tested: if the project changed in between, the new folder is removed and you are told. Only `git clone` typed in a terminal is caught: other git commands and scripts are not touched. Skip the guard once with `command git clone` (bash, zsh) or `git.exe clone` (PowerShell). Remove it: `python3 honeyclone.py setup --git-guard-off`.
+
+Every test runs all its passes by default. `--quick` stops after two clean passes when the reading found no sign and nothing hints at Windows, a Mac or a date: faster, less sure, and the answer says so.
+
+### `npm install`, tested first
+
+The moment code runs is `npm install`, `npm test` or `npm start`, not the clone. With the npm guard on, those commands run only once Honeyclone tested what they would run:
+
+```sh
+python3 honeyclone.py setup --npm-guard   # bash and zsh (Linux, WSL)
+# Windows PowerShell: the same git-guard.ps1 line guards npm too
+```
+
+| Command | What is tested |
+|---|---|
+| `npm install`, `ci`, `update`, `rebuild`, `test`, `start`, `run ...` | this project, as a fresh clone would hold it (no `node_modules`) |
+| `npm install <package>` (also `add`, `-g`) | the new packages, in a small project of their own |
+| anything else (`view`, `ls`, `config`, `login` ...) | nothing: straight to npm |
+
+CAUGHT stops npm (`--hc-force` runs it anyway; npm's own `--force` means something else). SUSPECT and NOT TESTED ask first. A version already tested is not tested again: `~/.honeyclone/verdicts.json` keeps NOTHING SEEN for 30 days and CAUGHT for good, so the second `npm install` of the same project starts at once. Skip the guard once with `command npm` (bash, zsh) or `npm.cmd` (PowerShell); remove it with `python3 honeyclone.py setup --npm-guard-off`.
 
 `setup` names what is missing (KVM, QEMU, squashfs-tools, Node) with the command that installs it, and installs nothing as root. The machine is checked against the SHA-256 in `machine.json` before use, then its fake internet gets a certificate authority made on your computer, so no two copies share keys. What it contains and the licenses: `tools/release/NOTICE-MACHINE.md`.
 
