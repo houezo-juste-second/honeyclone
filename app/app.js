@@ -10,6 +10,9 @@ const PASSES = [
   ["soon", "In a few weeks"],
   ["far", "In months to 3 years"],
 ];
+// A system and a date in the same machine (a time bomb kept for one system): shown when they run
+const COMBINED = { "win+soon": "As if on Windows, in a few weeks", "win+far": "As if on Windows, months to years ahead",
+  "mac+soon": "As if on a Mac, in a few weeks", "mac+far": "As if on a Mac, months to years ahead" };
 const WORD = { CAUGHT: "Caught.", SUSPECT: "Suspect.", "NOTHING SEEN": "Nothing seen.", "NOT TESTED": "Not tested." };
 const SAY = {
   CAUGHT: "This version did what code you install must never do: it reached for a secret, sent data out, stayed on the computer or spread. Do not install or open it on your own computer.",
@@ -72,7 +75,7 @@ function plainFacts(facts) {
   });
 }
 
-const STATE = { CAUGHT: ["caught", "caught"], SUSPECT: ["suspect", "suspect"], "NOTHING SEEN": ["nothing", "nothing seen"], "NOT TESTED": ["not", "not tested"] };
+const STATE = { CAUGHT: ["caught", "caught"], SUSPECT: ["suspect", "suspect"], "NOTHING SEEN": ["nothing", "nothing seen"], "NOT TESTED": ["not", "not tested"], STOPPED: ["skipped", "stopped: already caught"] };
 
 async function api(path, body) {
   const r = await fetch(path, {
@@ -158,6 +161,13 @@ function draw(s, start) {
     } else {
       steps.append(step("—", label, s.done ? "skipped" : "wait", s.done ? (fetched ? "skipped" : "not run") : "waiting"));
     }
+  }
+  for (const [key, label] of Object.entries(COMBINED)) {
+    const p = passes[key];
+    if (!p) continue;
+    const [cls, text] = STATE[p.verdict] || ["not", p.verdict.toLowerCase()];
+    steps.append(step(clock(p.t), label, cls, text));
+    opened.push(...(p.opened || []));
   }
   lightBaits(opened);
   $("elapsed").textContent = s.done ? "" : `Running for ${clock((Date.now() - start) / 1000)}. Each pass runs in its own sealed machine.`;

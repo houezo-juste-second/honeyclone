@@ -22,9 +22,11 @@ finished. Nothing from the project runs on this computer.
 import json, os, sys, time
 import vm
 
-WORDS = {"now": "today", "skip": "today, long waits cut short", "win": "as if on Windows", "mac": "as if on a Mac", "soon": "in a few weeks", "far": "in months to 3 years"}
+WORDS = {"now": "today", "skip": "today, long waits cut short", "win": "as if on Windows", "mac": "as if on a Mac", "soon": "in a few weeks", "far": "in months to 3 years",
+         "win+soon": "as if on Windows, in a few weeks", "win+far": "as if on Windows, months to years ahead",
+         "mac+soon": "as if on a Mac, in a few weeks", "mac+far": "as if on a Mac, months to years ahead"}
 SAY = {"CAUGHT": "CAUGHT: this code did what code you install must never do. Do not open it on your own computer.",
-       "NOTHING SEEN": "NOTHING SEEN: nothing bad was seen, in six passes. This does not mean the code is safe.",
+       "NOTHING SEEN": "NOTHING SEEN: nothing bad was seen, in every pass. This does not mean the code is safe.",
        "SUSPECT": "SUSPECT: no theft was seen, but the code does things code you install has no reason to do. Do not open it before you read the signs below.",
        "NOT TESTED": "NOT TESTED: the project, or the part that matters, could not run here, so we say nothing."}
 # Colors in a terminal only (not in files, CI summaries or pipes); NO_COLOR turns them off
@@ -42,7 +44,7 @@ def verdict(v, quick=False):
     quick: the test stopped after two clean passes, and the sentence says so."""
     said = SAY.get(v, v)
     if quick:
-        said = said.replace("in six passes", "in two quick passes (no sign, no hint; without --quick, six run)")
+        said = said.replace("in every pass", "in two quick passes (no sign, no hint; without --quick, all of them run)")
     word, _, rest = said.partition(": ")
     return f"{paint(BADGE.get(v, '1'), ' ' + word + ' ')} {rest}" if COLOR else said
 
@@ -120,8 +122,12 @@ def summary(source, r):
     return "\n".join(lines)
 
 
-def stepper(start):
-    """Prints each step as it ends (also used by clone_guard.py)."""
+def stepper(start, mine=None):
+    """Prints each step as it ends (also used by clone_guard.py). mine: the
+    pass that looks like this computer, marked so its answer stands out."""
+    import vm
+    mine = mine or vm.my_system()
+
     def step(name, r):
         t = round(time.time() - start)
         if name == "progress":
@@ -145,7 +151,8 @@ def stepper(start):
             for n in r.get("missing", []):
                 print(f"        not brought: {n}", flush=True)
         else:
-            print(f"[{t:3}s] machine {WORDS.get(name, name):30} {paint(TINT.get(r['verdict']), r['verdict'])}" + (f"  ({', '.join(r['opened'])})" if r.get("opened") else ""), flush=True)
+            label = WORDS.get(name, name) + (" (your system)" if name == mine else "")
+            print(f"[{t:3}s] machine {label:38} {paint(TINT.get(r['verdict']), r['verdict'])}" + (f"  ({', '.join(r['opened'])})" if r.get("opened") else ""), flush=True)
 
     return step
 
@@ -153,7 +160,7 @@ def stepper(start):
 def main(source, private=False, summary_to=None, quick=False):
     start = time.time()
     print(f"Testing {source}", flush=True)
-    r = vm.scan(source, on_pass=stepper(start), private=private, quick=quick)
+    r = vm.scan(source, on_pass=stepper(start), private=private, quick=quick, mine=vm.my_system())
     print()
     print(verdict(r["verdict"], r.get("quick")))
     if r.get("why"):

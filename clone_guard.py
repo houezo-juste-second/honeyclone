@@ -91,7 +91,7 @@ def main(args, git="git"):
     if local and not os.path.isdir(link_here):
         print(f"No folder {link} here: nothing tested, nothing cloned.")
         return 1
-    r = vm.scan(source, on_pass=honeyclone.stepper(start), private=True, quick=quick)
+    r = vm.scan(source, on_pass=honeyclone.stepper(start), private=True, quick=quick, mine=vm.my_system())
     v = r["verdict"]
     print()
     print(honeyclone.verdict(v, r.get("quick")))

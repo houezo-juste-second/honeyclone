@@ -2,6 +2,7 @@
 Usage: python3 vm.py build | python3 vm.py scan <folder or GitHub link> | python3 vm.py <repo> [now|jump|skip|YYYY-MM-DD]"""
 import io, tarfile, json, os, re, shutil, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
+import threading
 import fetch, lookout
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -171,14 +172,26 @@ def run(repo, when="now", wall=150):
         shutil.rmtree(out)
 
 
+PER_MACHINE_GB, KEEP_FREE_GB = 1.8, 1.5  # QEMU gets 1.5 GB, plus its own needs; room left for the rest
+
+
 def machines():
-    """Machines at the same time, each one may use 1.5 GB. Default 1: inside
-    WSL, the free memory of Windows cannot be seen, and a PC with 8 GB
-    already ran short with two. A bigger server sets BR_MACHINES."""
-    return max(1, min(6, int(os.environ.get("BR_MACHINES", "1"))))
+    """Machines at the same time. BR_MACHINES chooses; otherwise counted from
+    the free memory (1.8 GB each, 1.5 GB kept free) and the cores (2 each).
+    Inside WSL the memory Windows itself uses cannot be seen, and a PC with
+    8 GB already ran short with two: there, at most 2 and only with room."""
+    if os.environ.get("BR_MACHINES"):
+        return max(1, min(10, int(os.environ["BR_MACHINES"])))
+    try:
+        free = next(int(l.split()[1]) for l in open("/proc/meminfo") if l.startswith("MemAvailable:")) / 1048576
+        wsl = "microsoft" in open("/proc/version").read().lower()
+    except (OSError, StopIteration, ValueError):
+        return 1
+    n = min(int((free - KEEP_FREE_GB) // PER_MACHINE_GB), (os.cpu_count() or 2) // 2, 10)
+    return max(1, min(n, 2 if wsl and free >= 5 else 1 if wsl else n))
 
 
-def scan(source, on_pass=None, private=False, quick=False):
+def scan(source, on_pass=None, private=False, quick=False, mine=None):
     """Brings the code once, then tests it in several machines, at several
     dates. on_pass(name, result) is called as soon as each machine ends, so a
     page can show "caught" after the first one, without waiting for all.
@@ -210,20 +223,34 @@ def scan(source, on_pass=None, private=False, quick=False):
             import datetime
             info["far_date"] = (datetime.date.fromisoformat(wake[-1]) + datetime.timedelta(days=2)).isoformat()
             hinted.add("time")
-        info["order"] = order(PASSES, hinted)
+        info["order"] = order(plan(hinted), hinted, mine)
+        info["mine"] = mine
         # The scanner (GuardDog) can take tens of seconds: it runs next to the machines, not before them
         scanner = ThreadPoolExecutor(1)
         later = scanner.submit(scanner_step, out + "/repo.tar", lookout.guarddog_tar, on_pass, t)
         # 2. The machines
         disk = pack(out)
 
+        running, caught = {}, threading.Event()
+
         def one(w):
-            if any(r["verdict"] == "CAUGHT" for r in list(runs.values())):
+            if caught.is_set():
                 return None  # already caught: no need to wait for more machines
             # unpacking many packages inside the machine takes time too
             native = 400 if info.get("crates") or info.get("solcs") or info.get("gomods") else 200
-            when = info["far_date"] if w == "far" and info.get("far_date") else w
-            r = boot_disk(disk, when, native + int(0.3 * (info["packages"] + info["wheels"]) + 0.2 * info.get("crates", 0)))
+            when = w
+            if info.get("far_date") and w.split("+")[-1] == "far":  # a date written in the code: wake just after it
+                when = w.replace("far", info["far_date"])
+            r = boot_disk(disk, when, native + int(0.3 * (info["packages"] + info["wheels"]) + 0.2 * info.get("crates", 0)), running)
+            if caught.is_set() and r["verdict"] != "CAUGHT":
+                r = {"verdict": "STOPPED", "opened": [], "contacts": [], "secret_sent": False, "output": "stopped: another machine had already caught it"}
+            elif r["verdict"] == "CAUGHT" and not caught.is_set():
+                caught.set()  # the first catch stops every other machine of this test at once
+                for pid in list(running):
+                    try:
+                        os.killpg(pid, 9)
+                    except OSError:
+                        pass
             runs[w] = r
             if on_pass:
                 on_pass(w, r)
@@ -231,13 +258,15 @@ def scan(source, on_pass=None, private=False, quick=False):
 
         with ThreadPoolExecutor(machines()) as ex:
             # Enough machines for every pass (a server): all at once, the time of one pass
-            groups = (info["order"],) if machines() >= len(info["order"]) else (info["order"][:2], info["order"][2:])
+            k = 3 if mine and mine in info["order"][:3] else 2  # the person's own system belongs to the first wave
+            groups = (info["order"],) if machines() >= len(info["order"]) else (info["order"][:k], info["order"][k:])
             for gi, group in enumerate(groups):
                 list(ex.map(one, group))
                 if any(r["verdict"] == "CAUGHT" for r in runs.values()):
                     break
                 if quick and gi == 0 and len(groups) > 1 and not read and not hinted and all(r["verdict"] == "NOTHING SEEN" for r in runs.values()):
                     info["quick"] = True  # nothing to chase: the other passes are skipped, and the answer says so
+                    info["first_wave"] = len(group)
                     break
                 # A tool was missing that Honeyclone may bring: bring it, test again
                 import toolbox
@@ -265,8 +294,8 @@ def scan(source, on_pass=None, private=False, quick=False):
         shutil.rmtree(out)
         if disk:
             shutil.rmtree(os.path.dirname(disk))
-    v = [r["verdict"] for r in runs.values()]
-    full = len(v) == len(PASSES) or (info.get("quick") and len(v) == 2)
+    v = [r["verdict"] for r in runs.values() if r["verdict"] != "STOPPED"]
+    full = len(v) == len(info.get("order", PASSES)) or (info.get("quick") and len(v) == info.get("first_wave", 2))
     worst = "CAUGHT" if "CAUGHT" in v else "NOTHING SEEN" if set(v) == {"NOTHING SEEN"} and full else "NOT TESTED"
     if info.get("quick") and worst == "NOTHING SEEN":
         info["notes"].append(f"quick test: {len(v)} of {len(PASSES)} passes (no sign, no hint); without --quick, all of them run")
@@ -334,14 +363,43 @@ AHEAD = {"soon": (20, 75), "far": (120, 1100)}
 # keeps its attack for those systems (osfake/)
 PASSES = ["now", "skip", "win", "mac", "soon", "far"]
 FIRST = {"win": ["win"], "mac": ["mac"], "time": ["skip", "soon", "far"]}
+# A time bomb kept for one system: "win+far" says Windows AND wakes years
+# ahead. Added when the code names that system, and always on a machine big
+# enough to run them beside the others (they do not lengthen the test).
+COMBINED = {"win": ["win+soon", "win+far"], "mac": ["mac+soon", "mac+far"]}
 
 
-def order(passes, hinted):
-    """The machines the code seems to wait for go first (lookout.hints); the
-    others keep their place. Only the order changes: all run if nothing is caught."""
+def plan(hinted, room=None):
+    """The passes of one test: the six, plus combined ones for a system the
+    code names, plus all combined ones when there is room for ten machines."""
+    room = machines() if room is None else room
+    extra = [w for o in ("win", "mac") if o in hinted for w in COMBINED[o]]
+    if room >= 6:
+        extra = [w for o in ("win", "mac") for w in COMBINED[o]]
+    return PASSES + list(dict.fromkeys(extra))
+
+
+def order(passes, hinted, mine=None):
+    """The machines the code seems to wait for go first (lookout.hints), then
+    the one of the person's own system (mine: "win", "mac" or "now"), so the
+    answer that matters to them comes early. Only the order changes: all run
+    if nothing is caught."""
     first = [w for h in ("win", "mac", "time") if h in hinted for w in FIRST[h] if w in passes]
     first = list(dict.fromkeys(first))[:2]
+    if mine in passes and mine not in first:
+        first.append(mine)
     return first + [w for w in passes if w not in first]
+
+
+def my_system():
+    """The pass that looks like this person's computer: Windows under WSL (or
+    when git.exe makes the clone), a Mac on macOS, Linux otherwise."""
+    try:
+        if "microsoft" in open("/proc/version").read().lower():
+            return "win"
+    except OSError:
+        pass
+    return "mac" if sys.platform == "darwin" else "now"
 
 # If code ever got out of the machine, into QEMU, it would find no network
 # (own network space), could start no program (seccomp, spawn=deny), and
@@ -503,8 +561,15 @@ def boot(folder, when="now", wall=150):
         shutil.rmtree(os.path.dirname(disk))
 
 
-def boot_disk(disk, when="now", wall=150):
+def boot_disk(disk, when="now", wall=150, running=None):
+    """running: a dict where the machine is listed while it works, so the test
+    can stop it at once when another machine has already caught the code."""
     tmp = tempfile.mkdtemp()
+    os_ = "linux"
+    if "+" in when:  # a combined pass: a system and a date
+        os_, when = when.split("+", 1)
+    elif when in ("win", "mac"):
+        os_ = when
     # A blank disk for the home folder: big projects unpack there, not in memory.
     # Sparse: only what is written takes room. Thrown away with tmp.
     work = tmp + "/work.img"
@@ -520,12 +585,14 @@ def boot_disk(disk, when="now", wall=150):
          "-sandbox", "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny",
          "-drive", f"file={DISK},format=raw,if=virtio,readonly=on", "-drive", f"file={disk},format=raw,if=virtio,readonly=on", "-drive", f"file={work},format=raw,if=virtio",
          "-kernel", KERNEL, "-serial", f"file:{tmp}/console", "-serial", "stdio",
-         "-append", f"console=ttyS0 root=/dev/vda ro rootfstype=squashfs init=/guest.py panic=-1 quiet nowatchdog tsc=reliable clocksource=tsc room.skip={int(when == "skip" or bool(re.fullmatch(r"\d{4}-\d\d-\d\d", when)))} room.os={when if when in ("win", "mac") else "linux"} room.all={300000 if jump else 130} room.seconds={300000 if jump else 25} room.look={600 if jump else 0.3}"]
+         "-append", f"console=ttyS0 root=/dev/vda ro rootfstype=squashfs init=/guest.py panic=-1 quiet nowatchdog tsc=reliable clocksource=tsc room.skip={int(when == "skip" or bool(re.fullmatch(r"\d{4}-\d\d-\d\d", when)))} room.os={os_} room.all={300000 if jump else 130} room.seconds={300000 if jump else 25} room.look={600 if jump else 0.3}"]
     a += ["-accel", "tcg", "-icount", "shift=0,sleep=off,align=off"] if jump else ["-accel", "kvm", "-accel", "tcg"]
     if re.fullmatch(r"\d{4}-\d\d-\d\d", when):
         a += ["-rtc", f"base={when}T12:00:00"]
     t = time.time()
     p = subprocess.Popen(a, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+    if running is not None:
+        running[p.pid] = p
     late = False
     try:
         out, err = p.communicate(timeout=wall)
@@ -538,6 +605,8 @@ def boot_disk(disk, when="now", wall=150):
     except ValueError:
         tail = open(tmp + "/console", errors="replace").read()[-600:] if os.path.exists(tmp + "/console") else ""
         r = {"verdict": "NO REPORT", "opened": [], "contacts": [], "secret_sent": False, "output": f"late={late} {err.decode()[-200:]} {tail}"}
+    if running is not None:
+        running.pop(p.pid, None)
     r["seconds"] = round(time.time() - t, 1)
     shutil.rmtree(tmp)
     return r
