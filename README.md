@@ -132,7 +132,18 @@ This repository holds no real malware: the traps are harmless and only "send" to
 
 ## Running it
 
-On Linux, or Windows with WSL 2 (tested on Windows 11, Ubuntu 24.04). Mac is not supported yet.
+On Linux, or Windows with WSL 2 (tested on Windows 11, Ubuntu 24.04). Mac is not supported yet; Windows without WSL gets light mode (below).
+
+In one command, every guard on:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/houezo-juste-second/honeyclone/main/install.sh | sh     # Linux, WSL
+```
+```powershell
+irm https://raw.githubusercontent.com/houezo-juste-second/honeyclone/main/install.ps1 | iex           # Windows PowerShell
+```
+
+The Windows one sets up the sealed machine in WSL when it is there, light mode when it is not, and asks before it adds one line to your PowerShell profile. Nothing runs as administrator. Or step by step:
 
 ```sh
 git clone https://github.com/houezo-juste-second/honeyclone && cd honeyclone
