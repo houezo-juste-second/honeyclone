@@ -29,6 +29,24 @@ def lock_packages(folder):
                         out.append(("npm", where.rsplit("node_modules/", 1)[-1], str(info["version"])))
             except (OSError, ValueError):
                 pass
+    y = os.path.join(folder, "yarn.lock")
+    if os.path.isfile(y):  # yarn v1 ("name@range":) and berry ("name@npm:range":), then a version line
+        name = None
+        for line in open(y, encoding="utf-8", errors="replace"):
+            if line and not line[0].isspace() and line.rstrip().endswith(":"):
+                first = line.strip().rstrip(":").split(",")[0].strip().strip('"')
+                name = first[: first.index("@", 1)] if "@" in first[1:] else None
+            elif name and line.strip().startswith("version"):
+                v = line.split(None, 1)[1].strip().strip('"') if len(line.split()) > 1 else ""
+                if v:
+                    out.append(("npm", name, v))
+                name = None
+    p = os.path.join(folder, "pnpm-lock.yaml")
+    if os.path.isfile(p):  # keys like  /name@1.2.3:  or  name@1.2.3:  or  '@scope/name@1.2.3':
+        for line in open(p, encoding="utf-8", errors="replace"):
+            m = re.match(r"^\s{2}'?/?((?:@[^/@\s]+/)?[^@/\s']+)[@/](\d[^:('\s]*)", line)
+            if m:
+                out.append(("npm", m.group(1), m.group(2)))
     for root, dirs, files in os.walk(folder):
         dirs[:] = [d for d in dirs if d not in SKIP]
         for f in files:

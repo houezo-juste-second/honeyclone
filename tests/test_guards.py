@@ -118,6 +118,14 @@ class Light(unittest.TestCase):
                                                           ("npm", "@s/x", "1.0.1"), ("npm", "b", "2.0.0")])
         shutil.rmtree(d, ignore_errors=True)
 
+    def test_yarn_and_pnpm(self):
+        d = project({"yarn.lock": '"@s/x@^1.0.0", "@s/x@^1.0.1":\n  version "1.0.1"\n  resolved "https://r/x.tgz"\n\nlodash@^4:\n  version "4.17.21"\n',
+                     "pnpm-lock.yaml": "lockfileVersion: '9.0'\npackages:\n  '@scope/pkg@2.0.0':\n    resolution: {}\n  is-odd@3.0.1:\n    resolution: {}\n"})
+        got = sorted(light.lock_packages(d))
+        for want in [("npm", "@s/x", "1.0.1"), ("npm", "lodash", "4.17.21"), ("npm", "@scope/pkg", "2.0.0"), ("npm", "is-odd", "3.0.1")]:
+            self.assertIn(want, got)
+        shutil.rmtree(d, ignore_errors=True)
+
 
 class Changes(unittest.TestCase):
     def test_files_that_run_code(self):
