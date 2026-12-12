@@ -175,13 +175,15 @@ def machines():
     """Machines at the same time, each one may use 1.5 GB. Default 1: inside
     WSL, the free memory of Windows cannot be seen, and a PC with 8 GB
     already ran short with two. A bigger server sets BR_MACHINES."""
-    return max(1, min(4, int(os.environ.get("BR_MACHINES", "1"))))
+    return max(1, min(6, int(os.environ.get("BR_MACHINES", "1"))))
 
 
-def scan(source, on_pass=None, private=False):
+def scan(source, on_pass=None, private=False, quick=False):
     """Brings the code once, then tests it in several machines, at several
     dates. on_pass(name, result) is called as soon as each machine ends, so a
-    page can show "caught" after the first one, without waiting for all."""
+    page can show "caught" after the first one, without waiting for all.
+    quick: stop after the first two passes when the reading found no sign and
+    nothing hinted at Windows, a Mac or a date (the answer says so)."""
     t = time.time()
     out, disk, runs, later = tempfile.mkdtemp(), None, {}, None
     try:
@@ -228,9 +230,14 @@ def scan(source, on_pass=None, private=False):
             return r
 
         with ThreadPoolExecutor(machines()) as ex:
-            for group in (info["order"][:2], info["order"][2:]):
+            # Enough machines for every pass (a server): all at once, the time of one pass
+            groups = (info["order"],) if machines() >= len(info["order"]) else (info["order"][:2], info["order"][2:])
+            for gi, group in enumerate(groups):
                 list(ex.map(one, group))
                 if any(r["verdict"] == "CAUGHT" for r in runs.values()):
+                    break
+                if quick and gi == 0 and len(groups) > 1 and not read and not hinted and all(r["verdict"] == "NOTHING SEEN" for r in runs.values()):
+                    info["quick"] = True  # nothing to chase: the other passes are skipped, and the answer says so
                     break
                 # A tool was missing that Honeyclone may bring: bring it, test again
                 import toolbox
@@ -259,7 +266,10 @@ def scan(source, on_pass=None, private=False):
         if disk:
             shutil.rmtree(os.path.dirname(disk))
     v = [r["verdict"] for r in runs.values()]
-    worst = "CAUGHT" if "CAUGHT" in v else "NOTHING SEEN" if set(v) == {"NOTHING SEEN"} and len(v) == len(PASSES) else "NOT TESTED"
+    full = len(v) == len(PASSES) or (info.get("quick") and len(v) == 2)
+    worst = "CAUGHT" if "CAUGHT" in v else "NOTHING SEEN" if set(v) == {"NOTHING SEEN"} and full else "NOT TESTED"
+    if info.get("quick") and worst == "NOTHING SEEN":
+        info["notes"].append(f"quick test: {len(v)} of {len(PASSES)} passes (no sign, no hint); without --quick, all of them run")
     # What could not be tried is said plainly, next to the verdict
     info["partial"] = sorted({x for r in runs.values() for x in r.get("partial", [])} | set(info["missing"]))[:12]
     opened = sorted({o for r in runs.values() for o in r["opened"]})

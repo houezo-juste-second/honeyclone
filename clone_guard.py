@@ -70,7 +70,8 @@ def main(args, git="git"):
     import vm, honeyclone
     sys.stdout.reconfigure(line_buffering=True)  # our lines and git's, in the order they happen
     force = "--force" in args
-    args = [a for a in args if a != "--force"]
+    quick = "--quick" in args  # only on request: stop after two clean passes when nothing hints at more
+    args = [a for a in args if a not in ("--force", "--quick", "--full")]
     git = next((a.split("=", 1)[1] for a in args if a.startswith("--git=")), os.environ.get("HC_GIT", git))
     args = [a for a in args if not a.startswith("--git=")]
     link, folder, branch, git_args = parse(args)
@@ -90,10 +91,10 @@ def main(args, git="git"):
     if local and not os.path.isdir(link_here):
         print(f"No folder {link} here: nothing tested, nothing cloned.")
         return 1
-    r = vm.scan(source, on_pass=honeyclone.stepper(start), private=True)
+    r = vm.scan(source, on_pass=honeyclone.stepper(start), private=True, quick=quick)
     v = r["verdict"]
     print()
-    print(honeyclone.verdict(v))
+    print(honeyclone.verdict(v, r.get("quick")))
     for s in honeyclone.plain(r.get("facts")):
         print("  -", s)
     if r.get("suspect"):

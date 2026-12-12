@@ -9,6 +9,8 @@
 Any public git link works (GitHub, GitLab, Codeberg...). --private lets git
 use the access already set up on this computer, for the download only.
 --summary=FILE adds the result as Markdown to FILE (GitHub Actions: $GITHUB_STEP_SUMMARY).
+--quick stops after two clean passes when nothing hints at more (faster, less sure;
+git clone takes it too). Without it, all six passes run.
 
 Three steps, each answer shown as soon as it is known: already alerted on
 Gno (HC_CIRCLES), the code read without running it (seconds), then the sealed
@@ -35,10 +37,14 @@ def paint(code, text):
     return f"\033[{code}m{text}\033[0m" if COLOR and code else text
 
 
-def verdict(v):
-    """The verdict sentence, its word as a colored badge in a terminal."""
-    word, _, rest = SAY.get(v, v).partition(": ")
-    return f"{paint(BADGE.get(v, '1'), ' ' + word + ' ')} {rest}" if COLOR else SAY.get(v, v)
+def verdict(v, quick=False):
+    """The verdict sentence, its word as a colored badge in a terminal.
+    quick: the test stopped after two clean passes, and the sentence says so."""
+    said = SAY.get(v, v)
+    if quick:
+        said = said.replace("in six passes", "in two quick passes (no sign, no hint; without --quick, six run)")
+    word, _, rest = said.partition(": ")
+    return f"{paint(BADGE.get(v, '1'), ' ' + word + ' ')} {rest}" if COLOR else said
 
 
 # Signs, not proof: from reading the code (lookout.py) or seen in the machines (room.suspect)
@@ -144,12 +150,12 @@ def stepper(start):
     return step
 
 
-def main(source, private=False, summary_to=None):
+def main(source, private=False, summary_to=None, quick=False):
     start = time.time()
     print(f"Testing {source}", flush=True)
-    r = vm.scan(source, on_pass=stepper(start), private=private)
+    r = vm.scan(source, on_pass=stepper(start), private=private, quick=quick)
     print()
-    print(verdict(r["verdict"]))
+    print(verdict(r["verdict"], r.get("quick")))
     if r.get("why"):
         print("Notes:", r["why"])
     for s in plain(r.get("facts")):
@@ -192,9 +198,10 @@ if __name__ == "__main__":
         import clone_guard
         sys.exit(clone_guard.main(args[1:]))
     private = "--private" in args
+    quick = "--quick" in args
     summary_to = next((a.split("=", 1)[1] for a in args if a.startswith("--summary=")), None)
-    args = [a for a in args if a != "--private" and not a.startswith("--summary=")]
+    args = [a for a in args if a not in ("--private", "--quick") and not a.startswith("--summary=")]
     if len(args) != 1:
         print(__doc__)
         sys.exit(1)
-    sys.exit(main(args[0], private, summary_to))
+    sys.exit(main(args[0], private, summary_to, quick))

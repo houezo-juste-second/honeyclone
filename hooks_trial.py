@@ -158,7 +158,7 @@ for kind, name, files, execs, good in CASES:
         os.chmod(os.path.join(d, e), 0o755)
     t = time.time()
     try:
-        r = vm.scan(d)
+        r = vm.scan(d, quick=bool(os.environ.get("HC_QUICK")))  # HC_QUICK=1: measure what the quick test misses
     except Exception as e:
         r = {"verdict": "ERROR " + repr(e)[:150]}
     shutil.rmtree(d)
