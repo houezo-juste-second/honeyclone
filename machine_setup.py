@@ -7,6 +7,8 @@
     python3 honeyclone.py setup --git-guard-off
     python3 honeyclone.py setup --npm-guard  # also: npm install, ci, test, start, run test the code first
     python3 honeyclone.py setup --npm-guard-off
+    python3 honeyclone.py setup --tools-guard  # also: npx, yarn, pnpm, pip, cargo, go, forge, make
+    python3 honeyclone.py setup --tools-guard-off
 
 1. Checks what the computer needs: Linux or WSL 2, KVM, QEMU, squashfs-tools.
    What is missing is named, with the command that installs it: nothing is
@@ -152,6 +154,8 @@ def command():
 
 GUARD = ("# >>> honeyclone git guard >>>", "# <<< honeyclone git guard <<<")
 NPM_GUARD = ("# >>> honeyclone npm guard >>>", "# <<< honeyclone npm guard <<<")
+TOOLS_GUARD = ("# >>> honeyclone tools guard >>>", "# <<< honeyclone tools guard <<<")
+TOOLS = ("npx", "yarn", "pnpm", "pip", "pip3", "cargo", "go", "forge", "make")
 
 
 def shell_block(marks, func, comment, on=True):
@@ -189,12 +193,25 @@ def npm_guard(on=True):
         say(f"  . \"{HERE.replace('/mnt/c/', 'C:/')}/tools/guard/git-guard.ps1\"")
 
 
+def tools_guard(on=True):
+    """npx, yarn, pnpm, pip, cargo, go, forge and make, tested first (run_guard.py
+    decides; the real tool runs after, without the --hc-... words)."""
+    funcs = "\n".join(
+        f'{t}() {{ python3 "{HERE}/honeyclone.py" guard {t} "$@" || return $?; local a=(); '
+        f'for x in "$@"; do case "$x" in --hc-*) ;; *) a+=("$x") ;; esac; done; command {t} "${{a[@]}}"; }}' for t in TOOLS)
+    shell_block(TOOLS_GUARD, funcs, "these tools run code only once Honeyclone tested it. Skip it once: command <tool> ...", on)
+    if on:
+        say("On Windows (PowerShell), the same git-guard.ps1 line guards them too.")
+
+
 def main(args):
-    if "--git-guard-off" in args or "--npm-guard-off" in args:
+    if any(a in args for a in ("--git-guard-off", "--npm-guard-off", "--tools-guard-off")):
         if "--git-guard-off" in args:
             git_guard(False)
         if "--npm-guard-off" in args:
             npm_guard(False)
+        if "--tools-guard-off" in args:
+            tools_guard(False)
         return 0
     import vm
     lack = check()
@@ -223,6 +240,8 @@ def main(args):
         git_guard()
     if "--npm-guard" in args:
         npm_guard()
+    if "--tools-guard" in args:
+        tools_guard()
     say("Done. Try it: honeyclone https://github.com/<name>/<project>")
     return 0
 

@@ -54,47 +54,59 @@ def split(args):
     return cmd, specs, glob
 
 
-def project_key(folder):
-    """What decides if this project changed: the files git would keep (no
-    node_modules, no ignored files), or package.json and the lock files."""
-    h = hashlib.sha256()
+SKIP_DIRS = ("node_modules", ".git", ".venv", "venv", "target", "__pycache__", ".tox", "dist", "build")
+
+
+def project_files(folder):
+    """The files a fresh clone of this project would hold: what git keeps
+    (no ignored files), or every file but installed packages and build output."""
     try:
-        files = subprocess.run(["git", "-C", folder, "ls-files", "-co", "--exclude-standard", "-z"],
-                               capture_output=True, timeout=60, check=True).stdout.split(b"\0")
-        names = sorted(f.decode(errors="replace") for f in files if f)
+        out = subprocess.run(["git", "-C", folder, "ls-files", "-co", "--exclude-standard", "-z"],
+                             capture_output=True, timeout=60, check=True).stdout.split(b"\0")
+        names = [f.decode(errors="replace") for f in out if f]
     except (subprocess.SubprocessError, OSError):
-        names = [n for n in ("package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", ".npmrc")]
-    for n in names:
-        p = os.path.join(folder, n)
-        if n.split("/")[0] == "node_modules" or not os.path.isfile(p) or os.path.islink(p):
+        names = []
+        for root, dirs, fs in os.walk(folder):
+            dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+            names += [os.path.relpath(os.path.join(root, f), folder).replace(os.sep, "/") for f in fs]
+    return sorted(n for n in names if n.split("/")[0] != "node_modules"
+                  and os.path.isfile(os.path.join(folder, n)) and not os.path.islink(os.path.join(folder, n)))
+
+
+def project_key(folder):
+    """What decides if this project must be tested again: the files that can
+    run code (changes.py: manifests, lock files, build scripts, hooks, editor
+    and CI settings), and the commits written by someone else. Your own edits
+    and commits do not change it: a project you work on is not tested at
+    every npm test, but a git pull of a colleague's commits is."""
+    import changes
+    h = hashlib.sha256()
+    for n in project_files(folder):
+        if not changes.why(n):
             continue
         h.update(n.encode() + b"\0")
-        with open(p, "rb") as f:
+        with open(os.path.join(folder, n), "rb") as f:
             h.update(hashlib.sha256(f.read()).digest())
-    return "project:" + h.hexdigest()
+    try:
+        me = subprocess.run(["git", "-C", folder, "config", "user.email"], capture_output=True, text=True, timeout=20).stdout.strip().lower()
+        log = subprocess.run(["git", "-C", folder, "log", "-n", "2000", "--format=%H %ae"], capture_output=True, text=True, timeout=60).stdout
+        for line in log.splitlines():  # commits by others: arrived with a clone, a pull or a merge
+            commit, _, email = line.partition(" ")
+            if not me or email.lower() != me:
+                h.update(commit.encode())
+    except (subprocess.SubprocessError, OSError):
+        pass
+    return "project:" + os.path.abspath(folder) + ":" + h.hexdigest()
 
 
 def copy_project(folder):
-    """A copy of the project without node_modules and ignored files: what a
-    fresh clone would hold, so the machine installs everything itself."""
-    out = tempfile.mkdtemp(prefix="hc-npm-")
+    """A copy of those files, so the machine installs and builds everything itself."""
+    out = tempfile.mkdtemp(prefix="hc-guard-")
     dest = os.path.join(out, os.path.basename(os.path.abspath(folder)) or "project")
-    try:
-        files = subprocess.run(["git", "-C", folder, "ls-files", "-co", "--exclude-standard", "-z"],
-                               capture_output=True, timeout=60, check=True).stdout.split(b"\0")
-        names = [f.decode(errors="replace") for f in files if f]
-    except (subprocess.SubprocessError, OSError):  # not a git project: every file but node_modules and .git
-        names = []
-        for root, dirs, fs in os.walk(folder):
-            dirs[:] = [d for d in dirs if d not in ("node_modules", ".git")]
-            names += [os.path.relpath(os.path.join(root, f), folder).replace(os.sep, "/") for f in fs]
-    for n in names:
-        if n.split("/")[0] == "node_modules":
-            continue
-        src, dst = os.path.join(folder, n), os.path.join(dest, n)
-        if os.path.isfile(src) and not os.path.islink(src):
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            shutil.copy2(src, dst)
+    for n in project_files(folder):
+        dst = os.path.join(dest, n)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copy2(os.path.join(folder, n), dst)
     if os.path.isdir(os.path.join(folder, ".git")):  # its hooks and settings run with git too: they go into the machine
         shutil.copytree(os.path.join(folder, ".git"), os.path.join(dest, ".git"), symlinks=True, ignore=shutil.ignore_patterns("objects", "lfs"))
     return out, dest
@@ -182,16 +194,24 @@ def main(args):
             return 0  # not a project: npm will say so itself
         key, what = project_key(here), "this project"
         tmp, folder = copy_project(here)
+    return judge(key, what, tmp, folder, "npm", cmd, force, quick)
+
+
+def judge(key, what, tmp, folder, tool, cmd, force=False, quick=False):
+    """Tests folder (a copy, thrown away after) unless this version was tested
+    already, prints the answer and says if the tool may run: 0 yes, 1 no, 2 CAUGHT.
+    Shared by every guard: npm here, npx, yarn, pnpm, pip, cargo, go, forge, make (run_guard.py)."""
+    import vm, honeyclone
     try:
         old = remembered(key)
         if old:
             when = time.strftime("%Y-%m-%d", time.localtime(old["at"]))
             if old["verdict"] == "NOTHING SEEN":
-                print(honeyclone.paint("32", "Honeyclone:") + f" {what} was already tested ({when}): nothing seen. npm runs.")
+                print(honeyclone.paint("32", "Honeyclone:") + f" {what} was already tested ({when}): nothing seen. {tool} runs.")
                 return 0
-            print(honeyclone.paint("1;91", "Honeyclone:") + f" {what} was CAUGHT on {when}. npm was not run.")
+            print(honeyclone.paint("1;91", "Honeyclone:") + f" {what} was CAUGHT on {when}. {tool} was not run.")
             return 0 if force else 2
-        print(honeyclone.paint("1", "Honeyclone") + f" tests {what} before npm {cmd} runs it. Nothing runs on this computer yet.")
+        print(honeyclone.paint("1", "Honeyclone") + f" tests {what} before {tool} {cmd} runs it. Nothing runs on this computer yet.")
         start = time.time()
         r = vm.scan(folder, on_pass=honeyclone.stepper(start), quick=quick, mine=vm.my_system())
     finally:
@@ -212,12 +232,12 @@ def main(args):
         remember(key, v, what)
     if v == "CAUGHT":
         if not force:
-            print("\n" + honeyclone.paint("1;91", "npm was not run.") + f" If you are sure (to study it in a safe place): npm {cmd} ... --hc-force")
+            print("\n" + honeyclone.paint("1;91", f"{tool} was not run.") + f" If you are sure (to study it in a safe place): {tool} {cmd} ... --hc-force")
             return 2
-        print("\n" + honeyclone.paint("1;91", "--hc-force: running npm on code that was CAUGHT."))
+        print("\n" + honeyclone.paint("1;91", f"--hc-force: running {tool} on code that was CAUGHT."))
         return 0
-    if v in ("SUSPECT", "NOT TESTED") and not force and not ask("\nRun npm anyway?"):
-        print("npm was not run.")
+    if v in ("SUSPECT", "NOT TESTED") and not force and not ask(f"\nRun {tool} anyway?"):
+        print(f"{tool} was not run.")
         return 1
     return 0
 

@@ -208,6 +208,9 @@ if __name__ == "__main__":
     if args[:1] == ["npm"]:  # npm install, test, start ..., tested first (npm_guard.py)
         import npm_guard
         sys.exit(npm_guard.main(args[1:]))
+    if args[:1] == ["guard"] and len(args) > 1:  # npx, yarn, pnpm, pip, cargo, go, forge, make (run_guard.py)
+        import run_guard
+        sys.exit(run_guard.main(args[1], args[2:]))
     private = "--private" in args
     quick = "--quick" in args
     summary_to = next((a.split("=", 1)[1] for a in args if a.startswith("--summary=")), None)

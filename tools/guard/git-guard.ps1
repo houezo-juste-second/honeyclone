@@ -35,3 +35,18 @@ function npm {
     $real = @($args | Where-Object { -not "$_".StartsWith("--hc-") })
     & npm.cmd @real
 }
+
+# npx, yarn, pnpm, pip, cargo, go, forge and make, tested first (run_guard.py
+# decides in WSL; then the real Windows tool runs, here). Skip once: npx.cmd, pip.exe ...
+foreach ($tool in "npx", "yarn", "pnpm", "pip", "pip3", "cargo", "go", "forge", "make") {
+    Set-Item -Path "function:global:$tool" -Value ([scriptblock]::Create(@"
+    `$distro = if (`$env:HONEYCLONE_DISTRO) { `$env:HONEYCLONE_DISTRO } else { "Ubuntu" }
+    `$py = (wsl.exe -d `$distro --exec wslpath -a ((`$global:HoneycloneRoot -replace "\\", "/") + "/honeyclone.py")).Trim()
+    wsl.exe -d `$distro --cd "`$PWD" --exec python3 `$py guard $tool @args
+    if (`$LASTEXITCODE -ne 0) { return }
+    `$real = @(`$args | Where-Object { -not "`$_".StartsWith("--hc-") })
+    `$exe = Get-Command -CommandType Application "$tool" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not `$exe) { Write-Host "$tool is not installed on Windows."; return }
+    & `$exe.Source @real
+"@))
+}
