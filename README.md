@@ -43,7 +43,7 @@ A funnel: each step answers as soon as it can, and the fast steps never let code
 
 | Part | Files |
 |---|---|
-| Install, and `git clone` and `npm` tested first | `clone_guard.py` (`honeyclone.py clone`), `npm_guard.py` (`honeyclone.py npm`), `run_guard.py` (`honeyclone.py guard <tool>`), `editors/vscode/` (VS Code extension, `honeyclone.py check`), `tools/guard/git-guard.ps1` (PowerShell), `machine_setup.py` (`honeyclone.py setup`), `machine.json` (the published machine and its SHA-256), `tools/release/` (prepares a release, publishes nothing) |
+| Install, and `git clone` and `npm` tested first | `clone_guard.py` (`honeyclone.py clone`), `npm_guard.py` (`honeyclone.py npm`), `run_guard.py` (`honeyclone.py guard <tool>`), `editors/vscode/` (VS Code extension, `honeyclone.py check`), `agent_guard.py` and `mcp_server.py` (AI agents), `tools/guard/git-guard.ps1` (PowerShell), `machine_setup.py` (`honeyclone.py setup`), `machine.json` (the published machine and its SHA-256), `tools/release/` (prepares a release, publishes nothing) |
 | Local app (web UI on `127.0.0.1:8411`) | `app.py`, `app/` |
 | Fetching code and packages, all checked by hash | `fetch.py` (git, npm), `lockfiles.py` (npm, yarn 1, yarn berry, pnpm 5-9), `pyfetch.py` (PyPI), `gofetch.py` (Go modules, h1 dirhash), `rustfetch.py` (crates.io, sha256), `solfetch.py` (Solidity compilers) |
 | Reading first, and known code | `lookout.py`: signs found by reading (in memory, nothing unpacked or run), GuardDog when installed, the circles' alerts on Gno |
@@ -182,6 +182,17 @@ CAUGHT stops npm (`--hc-force` runs it anyway; npm's own `--force` means somethi
 ### In VS Code
 
 `editors/vscode/` is an extension: when you open a folder VS Code does not trust yet, it offers to test it in the sealed machine before you trust it (Restricted Mode keeps the folder's code off meanwhile). CAUGHT shows a red window and a button to close the folder; NOTHING SEEN a button to trust it. Install and settings: [`editors/vscode/README.md`](editors/vscode/README.md).
+
+### AI coding agents
+
+Agents clone and install on their own. Two ways to put Honeyclone in their path (`python3 honeyclone.py setup --agent-guard` prints the exact settings to paste, and changes nothing itself):
+
+| | What it does | For |
+|---|---|---|
+| A hook (`honeyclone.py agent claude` or `cursor`) | before each shell command of the agent, the code it would run (`git clone`, `npm install`, `pip install`, `npx`, `cargo build`, `make` ...) is tested: CAUGHT refuses the command and tells the agent why, SUSPECT and NOT TESTED make it ask the person | Claude Code (`PreToolUse` on Bash), Cursor (`beforeShellExecution`) |
+| An MCP server (`honeyclone.py mcp`) | one tool, `honeyclone_test`, on a git link, a folder, `npm:<package>` or `pypi:<package>` | any MCP client: Claude Desktop, Claude Code, Cursor, Windsurf |
+
+The hook never gives a permission the agent did not have: when nothing is seen it says nothing, and the agent's own rules apply.
 
 ### The other tools: npx, yarn, pnpm, pip, cargo, go, forge, make
 

@@ -9,6 +9,7 @@
     python3 honeyclone.py setup --npm-guard-off
     python3 honeyclone.py setup --tools-guard  # also: npx, yarn, pnpm, pip, cargo, go, forge, make
     python3 honeyclone.py setup --tools-guard-off
+    python3 honeyclone.py setup --agent-guard  # prints the hook and MCP settings for AI agents (changes nothing)
 
 1. Checks what the computer needs: Linux or WSL 2, KVM, QEMU, squashfs-tools.
    What is missing is named, with the command that installs it: nothing is
@@ -204,7 +205,26 @@ def tools_guard(on=True):
         say("On Windows (PowerShell), the same git-guard.ps1 line guards them too.")
 
 
+def agent_guard():
+    """Prints what to paste for AI agents: nothing is written to their settings,
+    the person adds it where they want it."""
+    py = f"{HERE}/honeyclone.py"
+    win = HERE.startswith("/mnt/")
+    run = (lambda a: f"wsl.exe -d Ubuntu --exec python3 {py} {a}") if win else (lambda a: f"python3 {py} {a}")
+    say("AI agents: paste these where you want Honeyclone (nothing was changed for you).")
+    say("\nClaude Code, in ~/.claude/settings.json (a hook: refuses CAUGHT, asks for SUSPECT):")
+    say(json.dumps({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": run("agent claude"), "timeout": 900}]}]}}, indent=2))
+    say("\nCursor, in ~/.cursor/hooks.json:")
+    say(json.dumps({"version": 1, "hooks": {"beforeShellExecution": [{"command": run("agent cursor")}]}}, indent=2))
+    cmd, args = (("wsl.exe", ["-d", "Ubuntu", "--exec", "python3", py, "mcp"]) if win else ("python3", [py, "mcp"]))
+    say("\nAny MCP client (Claude Desktop, Cursor, Windsurf...), the honeyclone_test tool:")
+    say(json.dumps({"mcpServers": {"honeyclone": {"command": cmd, "args": args}}}, indent=2))
+
+
 def main(args):
+    if "--agent-guard" in args:
+        agent_guard()
+        return 0
     if any(a in args for a in ("--git-guard-off", "--npm-guard-off", "--tools-guard-off")):
         if "--git-guard-off" in args:
             git_guard(False)

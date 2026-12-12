@@ -4,6 +4,8 @@
     python3 honeyclone.py clone <link>   (git clone, tested first; see clone_guard.py)
     python3 honeyclone.py npm install    (npm, tested first; see npm_guard.py)
     python3 honeyclone.py check <folder> (for editors: no question, the answer as one JSON line)
+    python3 honeyclone.py agent claude   (a Claude Code or Cursor hook; see agent_guard.py)
+    python3 honeyclone.py mcp            (an MCP server for AI agents; see mcp_server.py)
     python3 honeyclone.py https://github.com/name/project
     python3 honeyclone.py ./some/folder
     python3 honeyclone.py --private https://github.com/me/secret-project
@@ -209,6 +211,12 @@ if __name__ == "__main__":
     if args[:1] == ["npm"]:  # npm install, test, start ..., tested first (npm_guard.py)
         import npm_guard
         sys.exit(npm_guard.main(args[1:]))
+    if args[:1] == ["agent"]:  # AI agents: a hook for Claude Code or Cursor (agent_guard.py)
+        import agent_guard
+        sys.exit(agent_guard.main(args[1] if len(args) > 1 else "claude"))
+    if args[:1] == ["mcp"]:  # AI agents: an MCP server with the honeyclone_test tool (mcp_server.py)
+        import mcp_server
+        sys.exit(mcp_server.main())
     if args[:1] == ["check"] and len(args) > 1:  # for editors: a folder, no question, the answer as JSON
         import npm_guard
         sys.exit(npm_guard.check(args[1], "--quick" in args))

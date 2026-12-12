@@ -229,7 +229,7 @@ def judge(key, what, tmp, folder, tool, cmd, force=False, quick=False):
         print("Notes:", r["why"])
     print(f"Tested in {round(time.time() - start)} s.")
     if not r.get("quick"):
-        remember(key, v, what)
+        remember(key, v, what, {"facts": honeyclone.plain(r.get("facts")), "signs": honeyclone.signs(r.get("suspect") or []), "why": r.get("why") or ""})
     if v == "CAUGHT":
         if not force:
             print("\n" + honeyclone.paint("1;91", f"{tool} was not run.") + f" If you are sure (to study it in a safe place): {tool} {cmd} ... --hc-force")
