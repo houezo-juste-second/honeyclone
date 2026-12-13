@@ -76,6 +76,20 @@ def pack(folder):
 
 
 def check_folder(folder, label):
+    found, signs, start = look(folder)
+    return answer(label, found, signs, start)
+
+
+def check_json(folder):
+    """For editors without the sealed machine: the answer as one JSON line."""
+    found, signs, start = look(os.path.abspath(folder))
+    v = "CAUGHT" if found else "SUSPECT" if signs else "NOTHING FOUND"
+    print(json.dumps({"verdict": v, "cached": False, "light": True, "seconds": round(time.time() - start), "facts": found, "signs": signs,
+                      "why": "light mode: known malware, Gno alerts and the code read; the code was not run"}))
+    return {"CAUGHT": 2, "SUSPECT": 1}.get(v, 0)
+
+
+def look(folder):
     import lookout, fetch
     start = time.time()
     found, signs = [], []
@@ -96,7 +110,7 @@ def check_folder(folder, label):
         for f in (tar, tar + ".fp"):
             if os.path.exists(f):
                 os.remove(f)
-    return answer(label, found, signs, start)
+    return found, signs, start
 
 
 def check_package(eco, name):

@@ -15,14 +15,19 @@ const SAY = {
   SUSPECT: "no theft was seen, but the code does things code you install has no reason to do. Read the signs before you trust it.",
   "NOTHING SEEN": "nothing bad was seen in the sealed machine. This is not a promise that the code is safe.",
   "NOT TESTED": "the project, or the part that matters, could not run in the sealed machine, so Honeyclone says nothing about it.",
+  "NOTHING FOUND": "light mode found no known malware, no Gno alert and no sign when reading. The code was NOT run: this is no test of what it does.",
 };
-const ICON = { CAUGHT: "$(error)", SUSPECT: "$(warning)", "NOTHING SEEN": "$(pass)", "NOT TESTED": "$(question)" };
+const ICON = { CAUGHT: "$(error)", SUSPECT: "$(warning)", "NOTHING SEEN": "$(pass)", "NOT TESTED": "$(question)", "NOTHING FOUND": "$(eye)" };
+
+// On Windows, light mode runs with Python for Windows, which is "python" there
+const winPython = (p) => (process.platform === "win32" && p === "python3" ? "python" : p);
 
 function settings() {
   // Only the user's own values: a folder's .vscode/settings.json is never read here
   const c = vscode.workspace.getConfiguration("honeyclone");
   const own = (k, d) => { const i = c.inspect(k); return (i && (i.globalValue ?? i.defaultValue)) ?? d; };
-  return { home: own("path", ""), distro: own("wslDistro", "Ubuntu"), python: own("python", "python3"), onOpen: c.get("testOnOpen", "ask") };
+  return { home: own("path", ""), distro: own("wslDistro", "Ubuntu"), python: winPython(own("python", "python3")),
+           light: own("lightMode", false), onOpen: c.get("testOnOpen", "ask") };
 }
 
 function run(file, args) {
@@ -41,14 +46,19 @@ function run(file, args) {
 async function command(folder) {
   const s = settings();
   if (!s.home) throw new Error("Set honeyclone.path in your user settings to the Honeyclone folder (the one with honeyclone.py).");
+  // No sealed machine here (a Mac, Windows without WSL, or lightMode on): light mode, nothing of the code runs
+  const light = () => [s.python, [path.join(s.home, "honeyclone.py"), "light-check", folder]];
+  if (s.light || process.platform === "darwin") return light();
   if (process.platform === "win32") {
-    const conv = async (p) => (await run("wsl.exe", ["-d", s.distro, "--exec", "wslpath", "-a", p])).stdout.trim();
-    const py = await conv(path.join(s.home, "honeyclone.py"));
-    const dir = await conv(folder);
-    if (!py || !dir) throw new Error(`WSL (${s.distro}) did not answer. Is it installed? Run: wsl -d ${s.distro}`);
+    let py = "", dir = "";
+    try {
+      const conv = async (p) => (await run("wsl.exe", ["-d", s.distro, "--exec", "wslpath", "-a", p])).stdout.trim();
+      py = await conv(path.join(s.home, "honeyclone.py"));
+      dir = await conv(folder);
+    } catch { /* no wsl.exe */ }
+    if (!py || !dir) { out.appendLine(`WSL (${s.distro}) did not answer: light mode (known malware, Gno alerts, the code read; nothing runs).`); return light(); }
     return ["wsl.exe", ["-d", s.distro, "--exec", "python3", py, "check", dir]];
   }
-  if (process.platform === "darwin") throw new Error("Honeyclone does not run on a Mac yet.");
   return [s.python, [path.join(s.home, "honeyclone.py"), "check", folder]];
 }
 
@@ -76,8 +86,8 @@ async function answer(r) {
       { modal: true }, "Close the folder", "Show what it did");
     if (pick === "Close the folder") vscode.commands.executeCommand("workbench.action.closeFolder");
     if (pick === "Show what it did") out.show(true);
-  } else if (r.verdict === "NOTHING SEEN") {
-    const pick = await vscode.window.showInformationMessage(`Honeyclone: nothing seen in ${name}. ${SAY["NOTHING SEEN"]}`, "Trust this folder", "Show details");
+  } else if (r.verdict === "NOTHING SEEN" || r.verdict === "NOTHING FOUND") {
+    const pick = await vscode.window.showInformationMessage(`Honeyclone: ${r.verdict.toLowerCase()} in ${name}. ${SAY[r.verdict]}`, "Trust this folder", "Show details");
     if (pick === "Trust this folder") vscode.commands.executeCommand("workbench.trust.manage");
     if (pick === "Show details") out.show(true);
   } else {

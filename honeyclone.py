@@ -215,6 +215,9 @@ if __name__ == "__main__":
     if args[:1] == ["light-guard"] and len(args) > 1:  # PowerShell without WSL: the guards' choice, checked in light mode
         import light
         sys.exit(light.guard(args[1], args[2:]))
+    if args[:1] == ["light-check"] and len(args) > 1:  # editors without the sealed machine (JSON line)
+        import light
+        sys.exit(light.check_json(args[1]))
     if args[:1] == ["light"] and len(args) > 1:  # no sealed machine here: read only (light.py)
         import light
         sys.exit(light.main(args[1]))

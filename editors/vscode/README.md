@@ -40,3 +40,7 @@ other guards) answers at once.
 only: a folder's own `.vscode/settings.json` cannot point them at its code.
 
 Commands: **Honeyclone: Test this folder in the sealed machine**, **Honeyclone: Show the last result**.
+
+## Without the sealed machine
+
+On a Mac, on Windows without WSL, or with `honeyclone.lightMode` on, the extension uses light mode: known malware in the lock files (OSV.dev), Gno alerts and the code read. Nothing of the code runs, so the answer is CAUGHT, SUSPECT or NOTHING FOUND, never NOTHING SEEN.

@@ -4,30 +4,58 @@
   "description": "Before you trust a folder from a stranger, test it in a sealed machine full of fake secrets.",
   "publisher": "honeyclone",
   "version": "0.1.0",
-  "repository": { "type": "git", "url": "https://github.com/houezo-juste-second/honeyclone" },
-  "engines": { "vscode": "^1.80.0" },
-  "categories": ["Other"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/houezo-juste-second/honeyclone"
+  },
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Other"
+  ],
   "main": "./extension.js",
-  "activationEvents": ["onStartupFinished"],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": true,
       "description": "Honeyclone is made for folders you do not trust yet: it never runs their code on this computer.",
-      "restrictedConfigurations": ["honeyclone.path", "honeyclone.wslDistro", "honeyclone.python"]
+      "restrictedConfigurations": [
+        "honeyclone.path",
+        "honeyclone.wslDistro",
+        "honeyclone.python",
+        "honeyclone.lightMode"
+      ]
     }
   },
   "contributes": {
     "commands": [
-      { "command": "honeyclone.test", "title": "Honeyclone: Test this folder in the sealed machine" },
-      { "command": "honeyclone.show", "title": "Honeyclone: Show the last result" }
+      {
+        "command": "honeyclone.test",
+        "title": "Honeyclone: Test this folder in the sealed machine"
+      },
+      {
+        "command": "honeyclone.show",
+        "title": "Honeyclone: Show the last result"
+      }
     ],
     "configuration": {
       "title": "Honeyclone",
       "properties": {
         "honeyclone.testOnOpen": {
           "type": "string",
-          "enum": ["ask", "always", "never"],
-          "enumDescriptions": ["Offer a test when a folder is not trusted yet", "Test every folder that is not trusted yet", "Only when you run the command"],
+          "enum": [
+            "ask",
+            "always",
+            "never"
+          ],
+          "enumDescriptions": [
+            "Offer a test when a folder is not trusted yet",
+            "Test every folder that is not trusted yet",
+            "Only when you run the command"
+          ],
           "default": "ask",
           "description": "What to do when you open a folder that VS Code does not trust yet."
         },
@@ -47,7 +75,13 @@
           "type": "string",
           "default": "python3",
           "scope": "machine",
-          "description": "Linux: the Python that runs Honeyclone."
+          "description": "Linux: the Python that runs Honeyclone. (Windows light mode: Python for Windows, default python.)"
+        },
+        "honeyclone.lightMode": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "description": "Light mode: no sealed machine (it is used by itself on a Mac or on Windows without WSL). Checks known malware, Gno alerts and the code read; nothing of the code runs."
         }
       }
     }
