@@ -127,6 +127,7 @@ def check_package(eco, name):
 def answer(label, found, signs, start, read=True):
     import honeyclone
     v = "CAUGHT" if found else "SUSPECT" if signs else "NOTHING FOUND"
+    LAST.update(found=list(found), signs=list(signs))
     word = honeyclone.paint({"CAUGHT": "1;97;41", "SUSPECT": "1;30;43"}.get(v, "1;30;42"), f" {v} ")
     say = {"CAUGHT": "do not install, build or open it.",
            "SUSPECT": "reading it found signs of danger: do not open it before you read them.",
@@ -185,17 +186,37 @@ def guard(tool, args):
     if isinstance(p, str):
         print("Honeyclone (light mode) could not check " + p.split(":", 1)[1] + ".")
         return 1
+    return run_plan(p, here)
+
+
+def needed():
+    """No sealed machine here: native Windows, or HONEYCLONE_LIGHT=1."""
+    return os.name == "nt" or os.environ.get("HONEYCLONE_LIGHT") == "1"
+
+
+def run_plan(p, here):
+    """The light check of one guard plan. Exit code as guard(); LAST keeps what was found."""
     key, _, tmp, folder, _ = p
-    if tmp:
-        shutil.rmtree(tmp, ignore_errors=True)
-    kind, _, rest = key.partition(":")
-    if kind in ("npm", "npx", "pip"):
-        eco = "PyPI" if kind == "pip" else "npm"
-        names = [re.split(r"[=<>~!\[ ]", x)[0] if eco == "PyPI" else x for x in rest.split()]
-        return max(check_package(eco, n) for n in names) if names else 0
-    if kind == "clone":
-        return main(rest.split("#")[0])
-    return check_folder(here, "this project")
+    try:
+        kind, _, rest = key.partition(":")
+        if kind in ("npm", "npx", "pip"):
+            eco = "PyPI" if kind == "pip" else "npm"
+            names = [re.split(r"[=<>~!\[ ]", x)[0] if eco == "PyPI" else x for x in rest.split()]
+            codes, found = [], []
+            for n in names:
+                codes.append(check_package(eco, n))
+                found += LAST["found"]
+            LAST["found"] = found
+            return max(codes) if codes else 0
+        if kind == "clone":
+            return main(rest.split("#")[0])
+        return check_folder(here, "this project")
+    finally:
+        if tmp:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+LAST = {"found": [], "signs": []}
 
 
 if __name__ == "__main__":

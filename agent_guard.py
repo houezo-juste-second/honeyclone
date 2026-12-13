@@ -77,13 +77,24 @@ def clone_plan(args):
     return "clone:" + link + ("#" + branch if branch else ""), f"the repository {link}", None, link + ("#" + branch if branch else ""), "clone"
 
 
-def verdict(plan):
+def verdict(plan, here=None):
     """Test (or remember) one plan quietly: steps on stderr, the result back."""
     import vm, honeyclone
     key, what, tmp, folder, _ = plan
     old = g.remembered(key)
     if old:
         return {"verdict": old["verdict"], "what": what, "facts": old.get("facts", []), "signs": old.get("signs", []), "why": old.get("why", "")}
+    import light
+    if light.needed():  # no sealed machine here: known malware, Gno alerts, the code read (nothing kept: it is no test)
+        out = sys.stdout
+        sys.stdout = sys.stderr
+        try:
+            code = light.run_plan(plan, here or os.getcwd())
+        finally:
+            sys.stdout = out
+        v = {2: "CAUGHT", 1: "SUSPECT"}.get(code, "NOTHING FOUND")
+        return {"verdict": v, "what": what, "facts": light.LAST["found"], "signs": light.LAST["signs"],
+                "why": "light mode: the code was not run"}
     out = sys.stdout
     sys.stdout = sys.stderr  # the steps go to the agent's log, never into its answer
     try:
@@ -105,7 +116,9 @@ def decide(command, cwd):
         if tool == "git" and args[:1] == ["clone"]:
             p = clone_plan(args[1:])
         elif tool == "git" and args[:1] in (["pull"], ["merge"]):
-            import pull_guard
+            import light, pull_guard
+            if light.needed():
+                continue  # what arrives can only be tested in the sealed machine
             p = pull_guard.plan(args[0], args[1:], here)
         elif tool == "npm":
             p = npm_plan(args, here)
@@ -119,12 +132,13 @@ def decide(command, cwd):
             worst = worst or "ask"
             reasons.append(f"Honeyclone could not test {p.split(':', 1)[1]} before `{tool}` runs it: ask the person first.")
             continue
-        r = verdict(p)
+        r = verdict(p, here)
         v = r["verdict"]
         if v == "CAUGHT":
             worst = "deny"
             did = "; ".join(r["facts"][:4])
-            reasons.append(f"Honeyclone CAUGHT {r['what']} in its sealed machine{' (' + did + ')' if did else ''}. Do not run `{tool}` on it, and do not open or install it on this computer. Tell the person.")
+            where = "in light mode (no sealed machine here)" if r.get("why") == "light mode: the code was not run" else "in its sealed machine"
+            reasons.append(f"Honeyclone CAUGHT {r['what']} {where}{' (' + did + ')' if did else ''}. Do not run `{tool}` on it, and do not open or install it on this computer. Tell the person.")
         elif v in ("SUSPECT", "NOT TESTED"):
             worst = worst if worst == "deny" else "ask"
             why = "; ".join(r["signs"][:3]) or r["why"] or "it could not run in the sealed machine"
@@ -143,7 +157,7 @@ def main(kind):
         command, cwd = (data.get("tool_input") or {}).get("command", ""), data.get("cwd") or os.getcwd()
     else:  # cursor
         command, cwd = data.get("command", ""), data.get("cwd") or (data.get("workspace_roots") or [os.getcwd()])[0]
-    if re.match(r"^[A-Za-z]:[\\/]", cwd or ""):  # an agent on Windows, Honeyclone in WSL: C:\\x -> /mnt/c/x
+    if os.name != "nt" and re.match(r"^[A-Za-z]:[\\/]", cwd or ""):  # an agent on Windows, Honeyclone in WSL: C:\\x -> /mnt/c/x
         import subprocess
         cwd = subprocess.run(["wslpath", "-a", cwd], capture_output=True, text=True).stdout.strip() or cwd
     decision, reason = decide(command, cwd)

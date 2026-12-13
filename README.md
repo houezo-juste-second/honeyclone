@@ -217,7 +217,7 @@ On our 300 npm and PyPI samples, the machine alone caught 96; with OSV, 270. Tho
 
 ### Without the sealed machine: light mode
 
-On Windows without WSL (or a Mac, for now), `honeyclone light <folder | git link | npm:<pkg> | pypi:<pkg>>` runs with Python for Windows and runs nothing of the code: it checks the dependencies of the lock files (npm, yarn, pnpm, pip, uv, poetry) and named packages against known malware (OSV.dev), the exact version against the Gno alerts of your circles, and reads the code for signs. The PowerShell guards switch to it by themselves when WSL is missing (or with `$env:HONEYCLONE_LIGHT = "1"`). It catches known malware in seconds; a new one is at best SUSPECT from reading, because nothing is run: the answer says so.
+On Windows without WSL (or a Mac, for now), `honeyclone light <folder | git link | npm:<pkg> | pypi:<pkg>>` runs with Python for Windows and runs nothing of the code: it checks the dependencies of the lock files (npm, yarn, pnpm, pip, uv, poetry) and named packages against known malware (OSV.dev), the exact version against the Gno alerts of your circles, and reads the code for signs. The PowerShell guards switch to it by themselves when WSL is missing (or with `$env:HONEYCLONE_LIGHT = "1"`). The VS Code extension, the AI-agent hook and the MCP server use it too when there is no sealed machine. It catches known malware in seconds; a new one is at best SUSPECT from reading, because nothing is run: the answer says so.
 
 ### AI coding agents
 

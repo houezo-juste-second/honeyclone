@@ -220,13 +220,15 @@ def agent_guard():
     the person adds it where they want it."""
     py = f"{HERE}/honeyclone.py"
     win = HERE.startswith("/mnt/")
-    run = (lambda a: f"wsl.exe -d Ubuntu --exec python3 {py} {a}") if win else (lambda a: f"python3 {py} {a}")
+    native = os.name == "nt"  # Windows without WSL: light mode, with Python for Windows
+    py = py.replace("\\", "/")
+    run = (lambda a: f"python {py} {a}") if native else (lambda a: f"wsl.exe -d Ubuntu --exec python3 {py} {a}") if win else (lambda a: f"python3 {py} {a}")
     say("AI agents: paste these where you want Honeyclone (nothing was changed for you).")
     say("\nClaude Code, in ~/.claude/settings.json (a hook: refuses CAUGHT, asks for SUSPECT):")
     say(json.dumps({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": run("agent claude"), "timeout": 900}]}]}}, indent=2))
     say("\nCursor, in ~/.cursor/hooks.json:")
     say(json.dumps({"version": 1, "hooks": {"beforeShellExecution": [{"command": run("agent cursor")}]}}, indent=2))
-    cmd, args = (("wsl.exe", ["-d", "Ubuntu", "--exec", "python3", py, "mcp"]) if win else ("python3", [py, "mcp"]))
+    cmd, args = (("python", [py, "mcp"]) if native else ("wsl.exe", ["-d", "Ubuntu", "--exec", "python3", py, "mcp"]) if win else ("python3", [py, "mcp"]))
     say("\nAny MCP client (Claude Desktop, Cursor, Windsurf...), the honeyclone_test tool:")
     say(json.dumps({"mcpServers": {"honeyclone": {"command": cmd, "args": args}}}, indent=2))
 

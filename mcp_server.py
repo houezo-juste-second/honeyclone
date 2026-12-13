@@ -22,7 +22,8 @@ TOOL = {
 ADVICE = {"CAUGHT": "Do not clone, install, build or open it on this computer. Tell the person what it did.",
           "SUSPECT": "No theft was seen, but it does things installed code has no reason to do. Ask the person before you go on.",
           "NOT TESTED": "It could not run in the sealed machine, so nothing is said about it. Ask the person before you go on.",
-          "NOTHING SEEN": "Nothing bad was seen in any pass. This is not a promise that it is safe."}
+          "NOTHING SEEN": "Nothing bad was seen in any pass. This is not a promise that it is safe.",
+          "NOTHING FOUND": "Light mode (no sealed machine here): no known malware, no Gno alert, no sign when reading. The code was NOT run, so this is no test of what it does."}
 
 
 def plan(target):
@@ -47,7 +48,7 @@ def call(target):
     p = plan(target)
     if p is None:
         return f"Honeyclone cannot test {target!r}: give a git link (https://...), a folder that exists, npm:<package> or pypi:<package>.", True
-    r = agent_guard.verdict(p)
+    r = agent_guard.verdict(p, os.path.abspath(target.strip()) if os.path.isdir(target.strip()) else None)
     lines = [f"{r['verdict']}: {r['what']}.", ADVICE.get(r["verdict"], "")]
     if r["facts"]:
         lines += ["What it did:"] + [f"- {f}" for f in r["facts"]]
