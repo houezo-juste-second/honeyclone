@@ -287,3 +287,7 @@ The site is plain files: set the node, chain and realm in `site/config.js`, then
 ## Principles
 
 No admin key, no owner, no list of people for the whole world: readers choose the circles they believe. An alert names a version of code, never a person.
+
+## License
+
+Apache License 2.0 (see [LICENSE](LICENSE)): free to use, change and share, for any purpose, commercial included, with the copyright and license kept.
