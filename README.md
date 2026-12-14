@@ -6,6 +6,8 @@
 
 Fake job interviews, "fix this bug for a bounty" repos and hackathon starter kits now carry code that steals SSH keys and wallet seeds the moment you run `npm install`. Antivirus tools do not see it: the code is plain JavaScript, Python or a build script. Honeyclone answers one question before you open a repo on a computer that matters: *what does this exact version do when an ordinary developer installs, starts and tests it?*
 
+> **Beta.** Honeyclone works and is tested (407 real malware samples, 55 traps in CI), but few people have installed it yet. Please [open an issue](https://github.com/houezo-juste-second/honeyclone/issues) when something fails or feels slow: that is the most useful help right now. A NOTHING SEEN answer is never a promise that code is safe.
+
 ## How it works
 
 A funnel: each step answers as soon as it can, and the fast steps never let code skip the machine (the repos of the fake job interviews had **no** antivirus detection at all).
