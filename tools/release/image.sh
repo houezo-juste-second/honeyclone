@@ -7,6 +7,11 @@ OUT=$PWD/dist/$TAG
 mkdir -p "$OUT"
 HC_VM_DIR="$OUT" HC_KERNEL="$PWD/tools/ci/kernel" python3 vm.py build
 rm -f "$OUT/kernel"   # the kernel ships in the repo (tools/ci/kernel)
+# Smaller to download: packed again with xz. setup unpacks it and packs it with
+# its own keys, so the strong compression never slows the tests.
+mkdir -p "$OUT/xz" && unsquashfs -q -n -d "$OUT/xz/root" "$OUT/root.sq" >/dev/null
+mksquashfs "$OUT/xz/root" "$OUT/xz/root.sq" -noappend -all-root -quiet -comp xz -b 1M -Xbcj x86 >/dev/null
+mv "$OUT/xz/root.sq" "$OUT/root.sq" && rm -rf "$OUT/xz"
 cp tools/release/NOTICE-MACHINE.md "$OUT/"
 python3 - "$OUT/root.sq" "$TAG" <<'PY'
 import hashlib, json, os, sys

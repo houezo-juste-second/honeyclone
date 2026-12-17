@@ -106,7 +106,7 @@ def new_keys(vm_dir):
     """The fake internet's certificate authority, made again here. The read-only
     image is unpacked, given new keys, and packed again (about a minute)."""
     disk = os.path.join(vm_dir, "root.sq")
-    need = os.path.getsize(disk) * 4
+    need = max(os.path.getsize(disk) * 6, 3 << 30)  # unpacked (about 1.8 GB) and packed again
     if shutil.disk_usage(vm_dir).free < need:
         raise SystemExit(f"Not enough free disk space to give the machine its own keys: {need >> 20} MB needed.")
     say("Giving the machine its own keys...")
