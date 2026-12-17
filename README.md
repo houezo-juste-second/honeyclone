@@ -276,6 +276,16 @@ The contract, on a local chain (Foundry):
 cd evm && forge test        # the same stories as the Gno tests, plus EAS
 ```
 
+To put the contract on Base Sepolia with your own wallet (it signs; the page never sees a key):
+
+```sh
+cd evm && forge build && cd ..
+python3 tools/deploy/base.py OUT      # writes OUT/deploy-base.html
+cd OUT && python3 -m http.server 8771 # open http://localhost:8771/deploy-base.html
+```
+
+The page registers the alert format in EAS if nobody has yet, creates the contract, and prints the address for `site/config.js` and `HC_EVM_ALERTS`.
+
 Gno, still supported (circles `g1<owner>:<name>`), on a local node:
 
 ```sh

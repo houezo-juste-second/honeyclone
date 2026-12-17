@@ -227,6 +227,22 @@ contract HoneycloneAlertsTest {
         require(eas.revoked() == uid, "a retracted alert is revoked");
     }
 
+    // A gas estimate cannot skip the attestation: too little gas stops the
+    // whole close instead of leaving an alert with no EAS copy.
+    function testTooLittleGasForEas() public {
+        for (uint256 i = 0; i < 3; i++) {
+            join1(i, FACT);
+        }
+        wait(24);
+        for (uint256 i = 0; i < 3; i++) {
+            openAs(i, FACT);
+        }
+        vm.prank(dev);
+        vm.expectRevert(bytes("send more gas: the alert is also written in EAS"));
+        hc.close{gas: 600_000}(boss, NAME, TREE);
+        require(eq(end(), "alert") && eas.made() == 1, "with enough gas, the alert and its copy");
+    }
+
     function testEasRefusesButAlertStands() public {
         eas.setRefuse(true);
         alert();

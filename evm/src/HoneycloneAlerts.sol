@@ -52,6 +52,10 @@ contract HoneycloneAlerts {
     uint256 public constant OPEN = 24 hours; // time to open the answers
     uint256 public constant HOLD = 7 days; // bonds stay here after an alert
     uint256 public constant JUDGING = 7 days; // arbiters have this time
+    // Gas kept for EAS. Without a floor, a wallet's gas estimate would find
+    // the cheaper path where EAS runs out of gas and the alert has no copy.
+    uint256 public constant ATTEST_GAS = 1_000_000;
+    uint256 public constant REVOKE_GAS = 300_000;
     string public constant NOTHING = "none"; // the answer of someone who saw nothing
 
     // The state of the last round about a version of code.
@@ -562,7 +566,8 @@ contract HoneycloneAlerts {
                 value: 0
             })
         });
-        try eas.attest(req) returns (bytes32 uid) {
+        require(gasleft() > ATTEST_GAS + 50_000, "send more gas: the alert is also written in EAS");
+        try eas.attest{gas: ATTEST_GAS}(req) returns (bytes32 uid) {
             r.uid = uid;
             emit Attested(tree, uid);
         } catch {
@@ -572,7 +577,10 @@ contract HoneycloneAlerts {
 
     function unattest(Round storage r) internal {
         if (r.uid == 0) return;
-        try eas.revoke(RevocationRequest({schema: schema, data: RevocationRequestData({uid: r.uid, value: 0})})) {}
+        require(gasleft() > REVOKE_GAS + 50_000, "send more gas: the attestation is also revoked in EAS");
+        try eas.revoke{gas: REVOKE_GAS}(
+            RevocationRequest({schema: schema, data: RevocationRequestData({uid: r.uid, value: 0})})
+        ) {}
             catch {}
     }
 
