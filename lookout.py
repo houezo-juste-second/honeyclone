@@ -317,16 +317,66 @@ def qeval(expr, timeout=6):
     return json.loads(f'"{m[1]}"') if m else text
 
 
+# ---------- the same alerts on Base (evm/src/HoneycloneAlerts.sol) ----------
+EVM_RPC = os.environ.get("HC_EVM_RPC", "https://sepolia.base.org")
+EVM_ALERTS = os.environ.get("HC_EVM_ALERTS", "")  # the contract address, once deployed
+EVM_CIRCLE = re.compile(r"(0x[0-9a-fA-F]{40}):([a-z0-9-]{3,32})")
+GNO_CIRCLE = re.compile(r"g1[0-9a-z]{38}:[a-z0-9-]{3,32}")
+LOOK = bytes.fromhex("2be7556d")  # look(address,string,bytes32): cast sig
+
+
+def _word(n):
+    return n.to_bytes(32, "big")
+
+
+def look_data(owner, name, tree):
+    """The call data of look(owner, name, tree), encoded by hand (no web3)."""
+    t = tree + "0" * (64 - len(tree))  # a sha1 git tree fills the left 20 bytes
+    b = name.encode()
+    return LOOK + _word(int(owner, 16)) + _word(0x60) + bytes.fromhex(t) + _word(len(b)) + b + b"\0" * (-len(b) % 32)
+
+
+def strings(ret, n):
+    """n dynamic strings returned by a contract (ABI), checked."""
+    out = []
+    for i in range(n):
+        at = int.from_bytes(ret[32 * i:32 * i + 32], "big")
+        size = int.from_bytes(ret[at:at + 32], "big")
+        if at + 32 + size > len(ret) or size > 4096:
+            raise ValueError("bad answer")
+        out.append(ret[at + 32:at + 32 + size].decode())
+    return out
+
+
+def eth_call(data, timeout=6):
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "eth_call",
+                       "params": [{"to": EVM_ALERTS, "data": "0x" + data.hex()}, "latest"]}).encode()
+    req = urllib.request.Request(EVM_RPC, body, {"Content-Type": "application/json", "User-Agent": "honeyclone"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        res = json.load(r)
+    if "error" in res or not str(res.get("result", "")).startswith("0x"):
+        raise ValueError("refused")
+    return bytes.fromhex(res["result"][2:])
+
+
+def look_evm(circle, tree):
+    owner, name = EVM_CIRCLE.fullmatch(circle).groups()
+    state, facts = strings(eth_call(look_data(owner, name, tree)), 2)
+    return {"state": state, "facts": facts}
+
+
 def known(tree, circles=None):
     """The first circle (HC_CIRCLES: ids separated by commas) with an alert
-    about this code. None when nobody knows it, or Gno does not answer: the
-    test goes on as usual."""
-    ids = [c for c in (circles if circles is not None else os.environ.get("HC_CIRCLES", "").split(",")) if re.fullmatch(r"[\w.-]{1,80}", c or "")]
-    if not tree or not re.fullmatch(r"[0-9a-f]{40,64}", tree):
+    about this code. A circle on Base is 0x<owner>:<name> (needs
+    HC_EVM_ALERTS), one on Gno g1<owner>:<name>. None when nobody knows it, or
+    the chain does not answer: the test goes on as usual."""
+    ids = [c.strip() for c in (circles if circles is not None else os.environ.get("HC_CIRCLES", "").split(","))]
+    ids = [c for c in ids if (EVM_CIRCLE.fullmatch(c) and EVM_ALERTS) or GNO_CIRCLE.fullmatch(c)]
+    if not tree or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", tree):
         return None
     for c in ids[:5]:
         try:
-            r = json.loads(qeval(f'Code("{c}", "{tree}")'))
+            r = look_evm(c, tree) if c.startswith("0x") else json.loads(qeval(f'Code("{c}", "{tree}")'))
         except Exception:
             continue
         if isinstance(r, dict) and r.get("state") in ("alert", "disputed"):
