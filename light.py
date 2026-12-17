@@ -3,12 +3,12 @@ without WSL, a Mac for now). Nothing of the code runs: it is only read.
 
   1. its dependencies (package-lock.json, npm-shrinkwrap.json, requirements*.txt,
      uv.lock, poetry.lock) and named packages against known malware (OSV.dev);
-  2. its exact version against the Gno alerts of the circles you trust (HC_CIRCLES);
+  2. its exact version against the alerts of the circles you trust (HC_CIRCLES);
   3. the code read for signs (the same rules as the machine's reading step).
 
     honeyclone light <folder | git link | npm:<package> | pypi:<package>>
 
-Answers: CAUGHT (known malware or a Gno alert), SUSPECT (signs when reading),
+Answers: CAUGHT (known malware or a circle's alert), SUSPECT (signs when reading),
 or NOTHING FOUND, which only means nothing was found by reading: the code was
 not run. Exit codes: 2 CAUGHT, 1 SUSPECT, 0 otherwise.
 """
@@ -85,7 +85,7 @@ def check_json(folder):
     found, signs, start = look(os.path.abspath(folder))
     v = "CAUGHT" if found else "SUSPECT" if signs else "NOTHING FOUND"
     print(json.dumps({"verdict": v, "cached": False, "light": True, "seconds": round(time.time() - start), "facts": found, "signs": signs,
-                      "why": "light mode: known malware, Gno alerts and the code read; the code was not run"}))
+                      "why": "light mode: known malware, circle alerts and the code read; the code was not run"}))
     return {"CAUGHT": 2, "SUSPECT": 1}.get(v, 0)
 
 
@@ -102,7 +102,7 @@ def look(folder):
         tree = ""
     old = lookout.known(tree) if tree else None
     if old:
-        found.append(f"witnesses on Gno have an {old['state']} about this exact version (circle {old['circle']})")
+        found.append(f"witnesses of a circle you trust have an {old['state']} about this exact version (circle {old['circle']})")
     try:
         import honeyclone
         signs = honeyclone.signs(lookout.read(tar))
@@ -140,7 +140,7 @@ def answer(label, found, signs, start, read=True):
         print("Signs (not proof):")
         for s in signs:
             print(honeyclone.paint("33", "  - " + s))
-    print(f"Checked in {round(time.time() - start)} s (light mode: known malware, Gno alerts, reading; no sealed machine here).")
+    print(f"Checked in {round(time.time() - start)} s (light mode: known malware, circle alerts, reading; no sealed machine here).")
     return {"CAUGHT": 2, "SUSPECT": 1}.get(v, 0)
 
 

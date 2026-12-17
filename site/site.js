@@ -1,10 +1,11 @@
-// Honeyclone public site: reads the alerts realm, helps witnesses sign with Adena.
+// Honeyclone public site: reads the alerts contract on Base, helps witnesses sign with their wallet (evm.js).
 "use strict";
 const C = window.HONEYCLONE;
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const HEX = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
-const CIRCLE = /^g1[a-z0-9]{38}:[a-z0-9-]{3,32}$/;
+const CIRCLE = /^0x[0-9a-f]{40}:[a-z0-9-]{3,32}$/;
+const E = window.HC_EVM;
 const ANSWER = /^[a-z0-9.\/:,_-]{1,200}$/;
 
 // The facts of a verdict, as plain sentences. A fact is "kind:detail", for
@@ -55,25 +56,6 @@ function didCell(facts) {
   return c;
 }
 
-// ---------- reading the chain ----------
-const b64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
-const unb64 = (s) => new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)));
-const q = (s) => JSON.stringify(String(s)); // a Go string literal for qeval
-
-async function qeval(expr) {
-  const r = await fetch(C.rpc, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "abci_query", params: ["vm/qeval", b64(`${C.alerts}.${expr}`), "0", false] }),
-  });
-  const res = (await r.json()).result?.response?.ResponseBase;
-  if (!res) throw new Error("the Gno node did not answer");
-  if (res.Error) throw new Error(unb64(res.Log || "") || "refused");
-  return unb64(res.Data || "");
-}
-// qeval returns ("text" string): keep the text only
-const str = (out) => { const m = out.match(/^\("((?:[^"\\]|\\.)*)" string\)/s); return m ? JSON.parse(`"${m[1]}"`) : out; };
-const json = async (expr) => JSON.parse(str(await qeval(expr)));
-
 // ---------- circles the visitor trusts (kept in the browser) ----------
 const store = {
   get circles() { try { return JSON.parse(localStorage.getItem("br.circles")) ?? C.circles; } catch { return C.circles; } },
@@ -121,7 +103,7 @@ $("lookup").addEventListener("submit", async (e) => {
   $("ask").disabled = true;
   $("facts").hidden = true;
   $("bycircle").replaceChildren();
-  show("wait", "Looking…", "Reading the alerts realm on Gno.");
+  show("wait", "Looking…", "Reading the alerts on Base.");
   try {
     const { tree, from } = await treeOf(input);
     const circles = store.circles;
@@ -130,7 +112,7 @@ $("lookup").addEventListener("submit", async (e) => {
       return;
     }
     const rows = await Promise.all(circles.map(async (id) => {
-      try { return { id, code: await json(`Code(${q(id)},${q(tree)})`) }; } catch (err) { return { id, error: err.message }; }
+      try { return { id, code: await E.code(id, tree) }; } catch (err) { return { id, error: err.message }; }
     }));
     const states = rows.map((r) => (r.code ? r.code.state : r.error ? "error" : "unknown"));
     const worst = RANK.find((s) => states.includes(s)) ?? "unknown";
@@ -162,7 +144,7 @@ $("lookup").addEventListener("submit", async (e) => {
 async function loadRecent() {
   const box = $("ledger");
   try {
-    const list = await json("Recent()");
+    const list = await E.recent();
     box.replaceChildren();
     if (!list.length) { box.append(el("div", "empty", "No alert yet. That is the hope; it is not a promise.")); return; }
     for (const a of list.slice(0, 30)) {
@@ -176,9 +158,9 @@ async function loadRecent() {
       for (const c of cells) { const w = el("span"); w.setAttribute("role", "cell"); w.append(c); row.append(w); }
       box.append(row);
     }
-    $("recentnote").textContent = `Read from ${C.alerts} just now.`;
+    $("recentnote").textContent = `Read from ${C.alerts} on ${C.network} just now.`;
   } catch (err) {
-    box.replaceChildren(el("div", "empty", `The Gno node cannot be reached (${err.message}). The alerts are still there; try again later.`));
+    box.replaceChildren(el("div", "empty", `The Base node cannot be reached (${err.message}). The alerts are still there; try again later.`));
   }
 }
 
@@ -197,8 +179,8 @@ async function drawCircles() {
     rm.addEventListener("click", () => { store.circles = store.circles.filter((x) => x !== id); drawCircles(); fillDesk(); });
     li.append(el("span", "id", id), meta, rm);
     ul.append(li);
-    json(`Circle(${q(id)})`).then((c) => {
-      meta.textContent = `${c.witnesses.length} witnesses, 3 arbiters, bond ${(c.bond / 1e6).toLocaleString()} GNOT, ${c.alerts} alert${c.alerts === 1 ? "" : "s"}`;
+    E.circle(id).then((c) => {
+      meta.textContent = `${c.witnesses.length} witnesses, 3 arbiters, bond ${(Number(c.bond) / 1e18).toLocaleString()} ETH, ${c.alerts} alert${c.alerts === 1 ? "" : "s"}`;
     }).catch(() => { meta.textContent = "Not found on this chain."; });
   }
   fillDesk();
@@ -206,55 +188,33 @@ async function drawCircles() {
 
 $("addcircle").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const id = $("circleid").value.trim();
+  const id = $("circleid").value.trim().toLowerCase();
   const err = $("circleerror");
   err.hidden = true;
-  if (!CIRCLE.test(id)) { err.textContent = "A circle id looks like g1… (38 letters and digits), a colon, then its name."; err.hidden = false; return; }
+  if (!CIRCLE.test(id)) { err.textContent = "A circle id looks like 0x… (the address of the person who made it), a colon, then its name."; err.hidden = false; return; }
   try {
-    if (!str(await qeval(`HasCircle(${q(id)})`)).includes("true")) throw new Error();
+    if (!(await E.hasCircle(id))) throw new Error();
   } catch { err.textContent = "No circle with this id on the chain."; err.hidden = false; return; }
   if (!store.circles.includes(id)) store.circles = [...store.circles, id];
   $("circleid").value = "";
   drawCircles();
 });
 
-// ---------- Adena ----------
+// ---------- wallet ----------
 let me = null;
-const adena = () => window.adena;
 
 async function connect() {
-  if (!adena()) { $("whoami").textContent = "Adena is not installed in this browser. Get it from adena.app, then reload."; return null; }
-  await adena().AddEstablish("Honeyclone");
-  const acc = await adena().GetAccount();
-  if (acc.status !== "success") { $("whoami").textContent = "Adena did not share an account."; return null; }
-  me = acc.data.address;
-  if (acc.data.chainId && acc.data.chainId !== C.chainId) {
-    $("whoami").textContent = `Adena is on ${acc.data.chainId}; switch it to ${C.chainId}.`;
-    try { await adena().SwitchNetwork(C.chainId); } catch { /* the person switches by hand */ }
-  } else $("whoami").textContent = `Signed in as ${me}. Every action asks Adena first.`;
-  $("connect").textContent = me.slice(0, 8) + "…" + me.slice(-4);
+  try { me = await E.connect(); } catch (err) { $("whoami").textContent = err.message; return null; }
+  $("whoami").textContent = `Signed in as ${me}. Every action asks your wallet first.`;
+  $("connect").textContent = me.slice(0, 6) + "…" + me.slice(-4);
   $("connect").classList.add("on");
   drawRounds();
   return me;
 }
 $("connect").addEventListener("click", connect);
 
-async function call(func, args, send = 0) {
-  if (!me && !(await connect())) throw new Error("Connect Adena first.");
-  const r = await adena().DoContract({
-    messages: [{ type: "/vm.m_call", value: { caller: me, send: send ? `${send}ugnot` : "", pkg_path: C.alerts, func, args: args.map(String) } }],
-    gasFee: C.gas.fee, gasWanted: C.gas.wanted,
-  });
-  if (r.status !== "success") throw new Error(r.message || r.data?.message || "Adena refused the transaction.");
-  return r;
-}
-
 // ---------- witness desk ----------
 const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
-async function seal(circle, tree, round, who, answer, salt) {
-  const text = ["HONEYCLONE/SEAL/1", C.alerts, circle, tree, String(round), who, answer, salt].map((p) => `${new TextEncoder().encode(p).length}:${p},`).join("");
-  return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))));
-}
 
 function fillDesk() {
   const sel = $("jcircle");
@@ -275,19 +235,19 @@ $("join").addEventListener("submit", async (e) => {
   if (!ANSWER.test(answer || "")) return fail("jerror", "After the fingerprint comes what you saw, for example read:.ssh/id_ed25519, or none.");
   $("jgo").disabled = true;
   try {
-    if (!me && !(await connect())) throw new Error("Connect Adena first.");
-    const c = await json(`Circle(${q(circle)})`);
+    if (!me && !(await connect())) throw new Error("Connect your wallet first.");
+    const c = await E.circle(circle);
     if (!c.witnesses.includes(me)) throw new Error("This account is not a witness of that circle.");
-    const now = await json(`Code(${q(circle)},${q(tree)})`).catch(() => null);
+    const now = await E.code(circle, tree).catch(() => null);
     // a new round starts when there is none or the last one is closed
     const round = now && now.phase !== "closed" ? now.round : (now ? now.round + 1 : 1);
     const salt = hex(crypto.getRandomValues(new Uint8Array(32)));
-    const sealed = await seal(circle, tree, round, me, answer, salt);
+    const sealed = await E.seal(circle, tree, round, me, answer, salt);
     // keep the salt before sending: without it the answer can never be opened
     var at = Date.now();
     store.rounds = [...store.rounds, { circle, tree, round, who: me, answer, salt, at }];
-    await call("Join", [circle, tree, sealed], c.bond);
-    good("jerror", `Locked for round ${round}. Come back to open it when the opening time starts.`);
+    await E.join(circle, tree, sealed, c.bond);
+    good("jerror", `Sent for round ${round}. Once your wallet shows it confirmed, come back to open it when the opening time starts.`);
     $("jline").value = "";
   } catch (err) {
     if (typeof at !== "undefined") store.rounds = store.rounds.filter((r) => r.at !== at);
@@ -312,20 +272,20 @@ async function drawRounds() {
     const acts = el("div", "acts");
     li.append(top, when, acts);
     ul.append(li);
-    json(`Code(${q(r.circle)},${q(r.tree)})`).then((c) => {
+    E.code(r.circle, r.tree).then((c) => {
       if (!c || c.round !== r.round) { state.textContent = c ? "older round" : "not on chain"; return; }
       state.textContent = c.phase === "closed" ? c.state : c.phase;
       state.className = `pill ${c.state}`;
       const btn = (label, fn) => { const b = el("button", "ghost", label); b.type = "button"; b.addEventListener("click", async () => { b.disabled = true; fail("rerror", ""); try { await fn(); good("rerror", `${label}: done.`); } catch (err) { fail("rerror", err.message); } drawRounds(); }); acts.append(b); };
-      if (c.phase === "open" && r.who === me) btn("Open my answer", () => call("Open", [r.circle, r.tree, r.answer, r.salt]));
-      if (c.phase === "ready") btn("Count the answers", () => call("Close", [r.circle, r.tree]));
+      if (c.phase === "open" && r.who === me) btn("Open my answer", () => E.open(r.circle, r.tree, r.answer, "0x" + r.salt));
+      if (c.phase === "ready") btn("Count the answers", () => E.close(r.circle, r.tree));
       if (c.phase === "closed") $("withdraw").hidden = !me;
     }).catch(() => { state.textContent = "unreadable"; });
   }
 }
 
 $("withdraw").addEventListener("click", async () => {
-  try { await call("Withdraw", []); good("rerror", "Your free bonds were sent to your account."); } catch (err) { fail("rerror", err.message); }
+  try { await E.withdraw(); good("rerror", "Sent: once confirmed, your free bonds are in your wallet."); } catch (err) { fail("rerror", err.message); }
 });
 
 $("backup").addEventListener("click", () => {
@@ -337,7 +297,7 @@ $("backup").addEventListener("click", () => {
   URL.revokeObjectURL(a.href);
 });
 
-$("net").textContent = `${C.alerts} on ${C.chainId}`;
+$("net").textContent = `${C.alerts} on ${C.network}`;
 drawCircles();
 loadRecent();
 drawRounds();

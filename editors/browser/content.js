@@ -31,9 +31,9 @@ async function packagePage(eco, name, version) {
 async function repoPage(owner, repo) {
   const s = await ask({ kind: "settings" });
   const link = { text: "Test it before cloning", href: `${(s.ok && s.r.app) || "http://127.0.0.1:8411/"}?source=${encodeURIComponent(`https://github.com/${owner}/${repo}`)}` };
-  const a = await ask({ kind: "gno", owner, repo });
-  if (a.ok && a.r.state !== "none") banner("bad", [`Witnesses on Gno have an ${a.r.state} about this exact version (circle ${a.r.circle}).`, "Do not clone, install or open it."], link);
-  else banner("ok", ["No alert about this version on Gno.", "Test it in the sealed machine before you run it."], link);
+  const a = await ask({ kind: "chain", owner, repo });
+  if (a.ok && a.r.state !== "none") banner("bad", [`Witnesses on Base have an ${a.r.state} about this exact version (circle ${a.r.circle}).`, "Do not clone, install or open it."], link);
+  else banner("ok", ["No alert about this version on Base.", "Test it in the sealed machine before you run it."], link);
 }
 
 const path = location.pathname.split("/").filter(Boolean).map(decodeURIComponent);

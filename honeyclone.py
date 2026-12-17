@@ -2,7 +2,7 @@
 
     python3 honeyclone.py setup          (once: checks the computer, gets the machine; --guards turns every guard on)
     python3 honeyclone.py status         (what is on and ready)
-    python3 honeyclone.py light <target> (no sealed machine here, e.g. Windows without WSL: known malware, Gno, reading)
+    python3 honeyclone.py light <target> (no sealed machine here, e.g. Windows without WSL: known malware, circle alerts, reading)
     python3 honeyclone.py clone <link>   (git clone, tested first; see clone_guard.py)
     python3 honeyclone.py pull | merge   (git pull and git merge, tested first; see pull_guard.py)
     python3 honeyclone.py npm install    (npm, tested first; see npm_guard.py)
@@ -20,7 +20,7 @@ use the access already set up on this computer, for the download only.
 git clone takes it too). Without it, all six passes run.
 
 Three steps, each answer shown as soon as it is known: already alerted on
-Gno (HC_CIRCLES), the code read without running it (seconds), then the sealed
+Base or Gno (HC_CIRCLES), the code read without running it (seconds), then the sealed
 machines (minutes). Exit code 2 when CAUGHT; SUSPECT is a warning only.
 
 Shows each step as it ends, and the first verdict as soon as one machine has
@@ -145,7 +145,7 @@ def stepper(start, mine=None):
                 print(f"[{t:3}s] packages downloaded and checked: {r['done']} of {r['total']}", flush=True)
             return
         if name == "known":
-            print(f"[{t:3}s] already alerted on Gno by the circle {r['circle']} ({r['state']})", flush=True)
+            print(f"[{t:3}s] already alerted by the circle {r['circle']} ({r['state']})", flush=True)
             return
         if name == "osv":
             for _, n, v, i in r["bad"][:5]:

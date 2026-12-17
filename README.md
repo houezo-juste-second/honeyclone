@@ -2,7 +2,7 @@
 
 [![Traps](https://github.com/houezo-juste-second/honeyclone/actions/workflows/ci.yml/badge.svg)](https://github.com/houezo-juste-second/honeyclone/actions/workflows/ci.yml)
 
-**Test an unknown repo in a throwaway machine full of fake secrets. If it reaches for them, three witnesses agree and the alert lives on Gno, where nobody can erase it.**
+**Test an unknown repo in a throwaway machine full of fake secrets. If it reaches for them, three witnesses agree and the alert lives on Base, where nobody can erase it.**
 
 Fake job interviews, "fix this bug for a bounty" repos and hackathon starter kits now carry code that steals SSH keys and wallet seeds the moment you run `npm install`. Antivirus tools do not see it: the code is plain JavaScript, Python or a build script. Honeyclone answers one question before you open a repo on a computer that matters: *what does this exact version do when an ordinary developer installs, starts and tests it?*
 
@@ -12,20 +12,20 @@ Fake job interviews, "fix this bug for a bounty" repos and hackathon starter kit
 
 A funnel: each step answers as soon as it can, and the fast steps never let code skip the machine (the repos of the fake job interviews had **no** antivirus detection at all).
 
-0. **Already known?** (1 second) The git tree fingerprint is looked up in the alerts of the circles you trust on Gno (`HC_CIRCLES`). An alert there is `CAUGHT` at once.
+0. **Already known?** (1 second) The git tree fingerprint is looked up in the alerts of the circles you trust on Base (`HC_CIRCLES`). An alert there is `CAUGHT` at once.
 1. **Read, without running** (seconds). `lookout.py` reads the code and its install hooks in memory: a script downloaded and piped to a shell, code decoded then run, `_0x` scrambling, a VS Code task that starts when the folder opens, the places where browsers and wallets keep secrets, an address written in the code, a tunnel or paste site, a chat-bot address, a start-up entry. If [GuardDog](https://github.com/DataDog/guarddog) (free, by Datadog) is installed, its threat rules run too. These are **signs**, shown at once.
 2. **A sealed machine** (minutes). The app downloads the repo (and its packages, checked against their lock files), then boots a small QEMU machine with **no network card**. Inside lives a made-up person, **drawn again for every test** (a name, a laptop name, invented SSH keys, wallet seeds, cloud and package tokens, browser logins), so malware cannot learn "the Honeyclone machine" and stay quiet there. A fake internet answers every address, each with its own IP, and keeps everything. Inside, Honeyclone does what a person would: install scripts, loading the package, `npm test`, `npm run dev`, VS Code "run on folder open" tasks, an AI agent following a skill's steps in the person's project, `pytest`, `go test`, `make`, `cargo test`, `forge test`, git commits... in **six passes**: today; long sleeps cut short; **as if on Windows**; **as if on a Mac**; and two dates ahead drawn at random (weeks, then months to three years), because some traps wait and some only attack one system. Two machines run at a time; the passes the code seems to wait for go first (a Windows or Mac word, a long wait or a date found by reading it), so a catch comes sooner. Only the order changes: every pass runs while nothing is caught.
 3. **A verdict.**
 
    | Verdict | When |
    |---|---|
-   | `CAUGHT` | Proof: a fake secret was reached for or sent out, the code stayed behind or spread (facts like `sent-data-to:webhook.site`, `read:.ssh/id_ed25519`), or the code is already alerted on Gno. |
+   | `CAUGHT` | Proof: a fake secret was reached for or sent out, the code stayed behind or spread (facts like `sent-data-to:webhook.site`, `read:.ssh/id_ed25519`), or the code is already alerted by a circle you trust. |
    | `SUSPECT` | No proof of theft, but signs code you install has no reason to show: from reading (step 1), or seen in the machine: an address written in the code (`raw-ip:`), a tunnel or paste site (`shady-host:`), "where is this computer" pages (`ip-lookup:`), a program downloaded (`got-program:`), the questions a thief asks Windows or a Mac first (`recon:tasklist`). This is where a thief whose server is dead, or a spy that waits for orders, shows up. |
    | `NOTHING SEEN` | No step saw anything. Never "safe": code can wait for a better moment. |
    | `NOT TESTED` | The project, or the part that matters, could not run here; the reason is given. |
 
    Anything that could not run is listed, so a quiet result is never silent about its gaps.
-4. **Witnesses on Gno, and back to step 0.** One test is not proof. Witnesses of a *circle* test the same version (the git tree fingerprint) on their own computers and lock a **sealed** answer (sha256 of the answer plus a secret salt) with a bond. After the opening phase, if three answers match, the realm writes a public alert, which step 0 then finds for everyone in a second. A wrong alert can be challenged before the circle's three arbiters. `SUSPECT` is not published: signs are not proof.
+4. **Witnesses on Base, and back to step 0.** One test is not proof. Witnesses of a *circle* test the same version (the git tree fingerprint) on their own computers and lock a **sealed** answer (sha256 of the answer plus a secret salt) with a bond. After the opening phase, if three answers match, the contract writes a public alert (also an [EAS](https://attest.org) attestation, readable by any app), which step 0 then finds for everyone in a second. A wrong alert can be challenged before the circle's three arbiters. `SUSPECT` is not published: signs are not proof.
 
 ## What the machine catches
 
@@ -48,11 +48,12 @@ A funnel: each step answers as soon as it can, and the fast steps never let code
 | Install, and `git clone` and `npm` tested first | `clone_guard.py` (`honeyclone.py clone`), `pull_guard.py` (`honeyclone.py pull`, `merge`), `npm_guard.py` (`honeyclone.py npm`), `run_guard.py` (`honeyclone.py guard <tool>`), `editors/vscode/` (VS Code extension, `honeyclone.py check`), `agent_guard.py` and `mcp_server.py` (AI agents), `tools/guard/git-guard.ps1` (PowerShell), `machine_setup.py` (`honeyclone.py setup`), `machine.json` (the published machine and its SHA-256), `tools/release/` (prepares a release, publishes nothing) |
 | Local app (web UI on `127.0.0.1:8411`) | `app.py`, `app/` |
 | Fetching code and packages, all checked by hash | `fetch.py` (git, npm), `lockfiles.py` (npm, yarn 1, yarn berry, pnpm 5-9), `pyfetch.py` (PyPI), `gofetch.py` (Go modules, h1 dirhash), `rustfetch.py` (crates.io, sha256), `solfetch.py` (Solidity compilers) |
-| Reading first, and known code | `lookout.py`: signs found by reading (in memory, nothing unpacked or run), GuardDog when installed, the circles' alerts on Gno |
+| Reading first, and known code | `lookout.py`: signs found by reading (in memory, nothing unpacked or run), GuardDog when installed, the circles' alerts on Base (or Gno) |
 | The sealed machine | `vm.py` (builds a squashfs root, boots QEMU+KVM), `guest.py` (runs inside), `room.py` (bait, identity, fake internet, the rules), `clock.cjs` (dates), `osfake/` (the Windows and Mac passes) |
 | Tools a project needs | `toolbox.py`: Go, Bun and Deno from their official sources only, checked against the published fingerprint |
-| Gno | `gno/p/witness` (sealed rounds), `gno/r/alerts` (circles, alerts, bonds, challenges; no owner, no admin), `gno/r/gate` (example: a hackathon desk that refuses blocked code) |
-| Public site | `site/` (static: look up a GitHub link or fingerprint across circles you trust; witness desk with Adena) |
+| Base | `evm/src/HoneycloneAlerts.sol` (circles, sealed rounds, alerts, bonds, challenges, EAS attestations; no owner, no admin), tests in `evm/test` (Foundry) |
+| Gno (kept as an option) | `gno/p/witness` (sealed rounds), `gno/r/alerts` (circles, alerts, bonds, challenges; no owner, no admin), `gno/r/gate` (example: a hackathon desk that refuses blocked code) |
+| Public site | `site/` (static: look up a GitHub link or fingerprint across circles you trust; witness desk with MetaMask or any Ethereum wallet) |
 | Trials | `full_trial.py`, `js_trial.py`, `py_trial.py`, `mixed_trial.py`, `native_trial.py` |
 
 ## Languages and projects
@@ -96,7 +97,7 @@ The samples come from Datadog's public [malicious software packages dataset](htt
 | AI agent skills | 10 | **1** | 0 | 9 | 0 |
 | **All** | **407** | **99** | **78** | **182** | **48** |
 
-**Of the 275 harmful packages that could be judged (hijacked libraries apart), 98 were caught (36%) and 69 more were flagged as suspect.** `SUSPECT` is never published to Gno: it shows signs, not proof. No false alert on the ordinary projects, no escape in 74 escape trials.
+**Of the 275 harmful packages that could be judged (hijacked libraries apart), 98 were caught (36%) and 69 more were flagged as suspect.** `SUSPECT` is never published: it shows signs, not proof. No false alert on the ordinary projects, no escape in 74 escape trials.
 
 What the caught ones did: sent data out while installing or loading, sent the computer's name, called a service made to collect what scripts send, downloaded code and ran it, ran a hidden PowerShell or Windows command, opened fake secrets such as cloud keys, wallets and browser logins.
 
@@ -215,11 +216,11 @@ On our 300 npm and PyPI samples, the machine alone caught 96; with OSV, 270. Tho
 
 ### In the browser
 
-`editors/browser/` is a Chrome and Edge extension. On an npm or PyPI package page it says when that version is known malware (OSV.dev) or was taken down; on a GitHub repository it shows a Gno alert from the circles you trust, and a button that opens Honeyclone's page on your computer with the link filled in (the test starts only when you click). Install: [`editors/browser/README.md`](editors/browser/README.md).
+`editors/browser/` is a Chrome and Edge extension. On an npm or PyPI package page it says when that version is known malware (OSV.dev) or was taken down; on a GitHub repository it shows an alert from the circles you trust, and a button that opens Honeyclone's page on your computer with the link filled in (the test starts only when you click). Install: [`editors/browser/README.md`](editors/browser/README.md).
 
 ### Without the sealed machine: light mode
 
-On Windows without WSL (or a Mac, for now), `honeyclone light <folder | git link | npm:<pkg> | pypi:<pkg>>` runs with Python for Windows and runs nothing of the code: it checks the dependencies of the lock files (npm, yarn, pnpm, pip, uv, poetry) and named packages against known malware (OSV.dev), the exact version against the Gno alerts of your circles, and reads the code for signs. The PowerShell guards switch to it by themselves when WSL is missing (or with `$env:HONEYCLONE_LIGHT = "1"`). The VS Code extension, the AI-agent hook and the MCP server use it too when there is no sealed machine. It catches known malware in seconds; a new one is at best SUSPECT from reading, because nothing is run: the answer says so.
+On Windows without WSL (or a Mac, for now), `honeyclone light <folder | git link | npm:<pkg> | pypi:<pkg>>` runs with Python for Windows and runs nothing of the code: it checks the dependencies of the lock files (npm, yarn, pnpm, pip, uv, poetry) and named packages against known malware (OSV.dev), the exact version against the alerts of your circles, and reads the code for signs. The PowerShell guards switch to it by themselves when WSL is missing (or with `$env:HONEYCLONE_LIGHT = "1"`). The VS Code extension, the AI-agent hook and the MCP server use it too when there is no sealed machine. It catches known malware in seconds; a new one is at best SUSPECT from reading, because nothing is run: the answer says so.
 
 ### AI coding agents
 
@@ -265,10 +266,17 @@ python3 app.py             # then open http://127.0.0.1:8411
 # optional, free: Datadog's GuardDog for the reading step (found in PATH, in ~/gd/bin, or HC_GUARDDOG)
 python3 -m venv ~/gd && ~/gd/bin/pip install guarddog
 # optional: circles you trust, so code they already alerted is answered in a second
-export HC_CIRCLES=<circle id>,<circle id>
+export HC_EVM_ALERTS=<contract address>   # on Base Sepolia by default (HC_EVM_RPC to change the node)
+export HC_CIRCLES=0x<owner>:<name>,0x<owner>:<name>
 ```
 
-Gno, on a local node:
+The contract, on a local chain (Foundry):
+
+```sh
+cd evm && forge test        # the same stories as the Gno tests, plus EAS
+```
+
+Gno, still supported (circles `g1<owner>:<name>`), on a local node:
 
 ```sh
 bash tools/node.sh          # gnodev with throwaway keys
@@ -276,7 +284,7 @@ node tools/live.mjs         # the whole story with real transactions: circle, fi
 cd gno && gno test ./...
 ```
 
-The site is plain files: set the node, chain and realm in `site/config.js`, then serve `site/` from any static host.
+The site is plain files: set the Base node, chain id and contract address in `site/config.js`, then serve `site/` from any static host.
 
 ## Limits, said plainly
 

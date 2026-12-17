@@ -85,7 +85,7 @@ def verdict(plan, here=None):
     if old:
         return {"verdict": old["verdict"], "what": what, "facts": old.get("facts", []), "signs": old.get("signs", []), "why": old.get("why", "")}
     import light
-    if light.needed():  # no sealed machine here: known malware, Gno alerts, the code read (nothing kept: it is no test)
+    if light.needed():  # no sealed machine here: known malware, circle alerts, the code read (nothing kept: it is no test)
         out = sys.stdout
         sys.stdout = sys.stderr
         try:

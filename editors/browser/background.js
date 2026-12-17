@@ -1,10 +1,10 @@
 // Honeyclone browser extension: the network questions (OSV.dev, npm, PyPI,
-// GitHub, Gno) are asked here; the pages only show the answers.
+// GitHub, Base) are asked here; the pages only show the answers.
 "use strict";
 const DEFAULTS = {
-  rpc: "https://rpc.onyx.testnets.gno.land",
-  alerts: "gno.land/r/g103kg8hm52cs0qnf2ldv6h8h86wdwcnqxdqk6kk/honeyclone/alerts",
-  circles: ["g103kg8hm52cs0qnf2ldv6h8h86wdwcnqxdqk6kk:honeyclone-demo"],
+  rpc: "https://sepolia.base.org",  // a public Base node
+  alerts: "",                       // the HoneycloneAlerts contract, once deployed
+  circles: [],                      // "0x<owner>:<name>"
   app: "http://127.0.0.1:8411/",
 };
 const settings = () => chrome.storage.sync.get(DEFAULTS);
@@ -26,21 +26,31 @@ async function osv(eco, name, version) {
   return { version: v === "gone" ? "" : v, gone: v === "gone", mal };
 }
 
-const b64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
-async function gno(owner, repo) {
+// look(owner, name, tree) on the alerts contract, encoded by hand (no library)
+const word = (n) => BigInt(n).toString(16).padStart(64, "0");
+function lookData(circle, tree) {
+  const [owner, name] = circle.split(":");
+  const b = [...new TextEncoder().encode(name)].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return "0x2be7556d" + owner.slice(2).padStart(64, "0") + word(0x60) + tree.padEnd(64, "0") + word(b.length / 2) + b.padEnd(Math.ceil(b.length / 64) * 64, "0");
+}
+function twoStrings(h) {
+  const d = h.slice(2), num = (i) => Number(BigInt("0x" + d.slice(i * 2, i * 2 + 64)));
+  return [0, 32].map((k) => { const o = num(k), n = num(o); if (n > 4096) throw new Error("bad answer");
+    return new TextDecoder().decode(Uint8Array.from(d.slice((o + 32) * 2, (o + 32 + n) * 2).match(/../g) || [], (x) => parseInt(x, 16))); });
+}
+
+async function chain(owner, repo) {
   const s = await settings();
   const c = await json(`https://api.github.com/repos/${owner}/${repo}/commits/HEAD`, { headers: { Accept: "application/vnd.github+json" } });
   const tree = c.commit.tree.sha;
+  if (!/^0x[0-9a-fA-F]{40}$/.test(s.alerts)) return { tree, state: "none" };
   for (const circle of s.circles) {
-    const q = `${s.alerts}.Code(${JSON.stringify(circle)},${JSON.stringify(tree)})`;
     try {
       const r = await json(s.rpc, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "abci_query", params: ["vm/qeval", b64(q), "0", false] }) });
-      const data = r.result && r.result.response && r.result.response.ResponseBase && r.result.response.ResponseBase.Data;
-      const text = data ? new TextDecoder().decode(Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0))) : "";
-      const m = text.match(/^\("(.*)" string\)$/s);
-      const code = m ? JSON.parse(JSON.parse(`"${m[1]}"`)) : null;
-      if (code && (code.state === "alert" || code.state === "disputed")) return { tree, circle, state: code.state, facts: code.facts || "" };
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_call", params: [{ to: s.alerts, data: lookData(circle, tree) }, "latest"] }) });
+      if (!r.result) continue;
+      const [state, facts] = twoStrings(r.result);
+      if (state === "alert" || state === "disputed") return { tree, circle, state, facts };
     } catch { /* this circle could not be asked: the next one */ }
   }
   return { tree, state: "none" };
@@ -48,7 +58,7 @@ async function gno(owner, repo) {
 
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   const job = msg.kind === "osv" ? osv(msg.eco, msg.name, msg.version)
-    : msg.kind === "gno" ? gno(msg.owner, msg.repo)
+    : msg.kind === "chain" ? chain(msg.owner, msg.repo)
     : msg.kind === "settings" ? settings() : Promise.reject(new Error("unknown question"));
   job.then((r) => reply({ ok: true, r }), (e) => reply({ ok: false, error: String(e.message || e) }));
   return true;  // the answer comes later

@@ -2,14 +2,15 @@
   "manifest_version": 3,
   "name": "Honeyclone",
   "version": "0.1.0",
-  "description": "Before you install or clone: known malware on npm and PyPI pages, Gno alerts on GitHub, and a button to test the repo on your computer.",
+  "description": "Before you install or clone: known malware on npm and PyPI pages, alerts on GitHub from witnesses on Base, and a button to test the repo on your computer.",
   "permissions": ["storage"],
   "host_permissions": [
     "https://api.osv.dev/*",
     "https://registry.npmjs.org/*",
     "https://pypi.org/pypi/*",
     "https://api.github.com/*",
-    "https://rpc.onyx.testnets.gno.land/*",
+    "https://sepolia.base.org/*",
+    "https://mainnet.base.org/*",
     "http://127.0.0.1/*"
   ],
   "background": { "service_worker": "background.js" },

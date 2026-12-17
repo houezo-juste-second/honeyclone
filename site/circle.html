@@ -26,7 +26,7 @@
   <header class="bar">
     <a class="logo" href="index.html"><svg aria-hidden="true" viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><circle cx="14" cy="10" r="5"/><path d="M14 15v31"/><path d="M14 30c0-8 8-10 16-10"/><path d="M40 11l9 5v10l-9 5-9-5V16z" fill="#ffb020"/></svg>Honeyclone</a>
     <nav><a href="index.html#recent">Alerts</a><a href="index.html#witness">Witnesses</a></nav>
-    <button class="wallet" id="connect" type="button">Connect Adena</button>
+    <button class="wallet" id="connect" type="button">Connect wallet</button>
   </header>
   <main>
     <section class="make">
@@ -34,33 +34,27 @@
       <p class="lead">A circle is the people you trust to test code: three to twenty-five witnesses who lock a bond with each answer, and three arbiters who judge a challenge. Your address names it; nobody else can change it.</p>
       <form id="form" autocomplete="off">
         <label>Name <small>3 to 32 letters a-z, digits or dashes</small><input id="name" value="honeyclone-demo" spellcheck="false" required></label>
-        <label>Witnesses <small>one g1 address per line, at least three</small><textarea id="witnesses" spellcheck="false" required></textarea></label>
+        <label>Witnesses <small>one 0x address per line, at least three</small><textarea id="witnesses" spellcheck="false" required></textarea></label>
         <label>Arbiters <small>exactly three, none of them a witness</small><textarea id="arbiters" spellcheck="false" required></textarea></label>
-        <label>Bond <small>what each witness locks with an answer, in GNOT</small><input id="bond" type="number" min="0.000001" step="0.000001" value="1" required></label>
+        <label>Bond <small>what each witness locks with an answer, in ETH</small><input id="bond" inputmode="decimal" value="0.001" required></label>
         <div class="row"><button class="go" id="go" type="submit">Create the circle</button><span id="who"></span></div>
       </form>
       <p id="out" role="status"></p>
     </section>
   </main>
   <script src="config.js"></script>
+  <script src="evm.js"></script>
   <script>
     "use strict";
     const C = window.HONEYCLONE, $ = (id) => document.getElementById(id);
-    const ADDR = /^g1[a-z0-9]{38}$/;
+    const E = window.HC_EVM, ADDR = /^0x[0-9a-f]{40}$/;
     let me = null;
     const say = (text, cls = "") => { $("out").textContent = text; $("out").className = cls; };
-    const list = (id) => $(id).value.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
+    const list = (id) => $(id).value.split(/[\s,]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
 
     async function connect() {
-      if (!window.adena) { say("Adena is not installed in this browser. Get it from adena.app, then reload.", "bad"); return null; }
-      await window.adena.AddEstablish("Honeyclone");
-      const acc = await window.adena.GetAccount();
-      if (acc.status !== "success") { say("Adena did not share an account.", "bad"); return null; }
-      me = acc.data.address;
-      if (acc.data.chainId && acc.data.chainId !== C.chainId) {
-        try { await window.adena.SwitchNetwork(C.chainId); } catch { /* the person switches by hand */ }
-      }
-      $("connect").textContent = me.slice(0, 8) + "…" + me.slice(-4);
+      try { me = await E.connect(); } catch (e) { say(e.message, "bad"); return null; }
+      $("connect").textContent = me.slice(0, 6) + "…" + me.slice(-4);
       $("connect").classList.add("on");
       $("who").textContent = `The circle will be named ${me}:${$("name").value}`;
       return me;
@@ -70,25 +64,22 @@
     $("form").addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const name = $("name").value.trim(), w = list("witnesses"), a = list("arbiters");
-      const bond = Math.round(parseFloat($("bond").value) * 1e6);
+      let bond;
+      try { bond = E.wei($("bond").value); } catch (e) { return say(e.message, "bad"); }
       const bad = [...w, ...a].filter((x) => !ADDR.test(x));
       if (!/^[a-z0-9-]{3,32}$/.test(name)) return say("The name has 3 to 32 letters a-z, digits or dashes.", "bad");
-      if (bad.length) return say("Not a g1 address: " + bad.join(", "), "bad");
+      if (bad.length) return say("Not an 0x address: " + bad.join(", "), "bad");
       if (w.length < 3 || w.length > 25) return say("A circle has 3 to 25 witnesses.", "bad");
       if (a.length !== 3) return say("A circle has exactly 3 arbiters.", "bad");
       if (a.some((x) => w.includes(x))) return say("An arbiter cannot also be a witness.", "bad");
-      if (!(bond > 0)) return say("The bond must be more than zero.", "bad");
+      if (!(bond > 0n)) return say("The bond must be more than zero.", "bad");
       if (!me && !(await connect())) return;
       $("go").disabled = true;
-      say("Adena asks you to sign…");
+      say("Your wallet asks you to sign…");
       try {
-        const r = await window.adena.DoContract({
-          messages: [{ type: "/vm.m_call", value: { caller: me, send: "", pkg_path: C.alerts, func: "CreateCircle", args: [name, w.join(","), a.join(","), String(bond)] } }],
-          gasFee: C.gas.fee, gasWanted: C.gas.wanted,
-        });
-        if (r.status !== "success") throw new Error(r.message || r.data?.message || "Adena refused the transaction.");
+        await E.makeCircle(name, w, a, bond);
         const id = `${me}:${name}`;
-        say(`Circle created: ${id}\nGive this name to your witnesses: on the home page, they add it under "Circles you trust".`, "ok");
+        say(`Sent. Once your wallet shows it confirmed, the circle is ${id}\nGive this name to your witnesses: on the home page, they add it under "Circles you trust".`, "ok");
       } catch (e) {
         say("Not created: " + e.message, "bad");
       } finally {

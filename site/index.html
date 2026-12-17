@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 56' fill='none' stroke='%2314233a' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='14' cy='10' r='5'/%3E%3Cpath d='M14 15v31'/%3E%3Cpath d='M14 30c0-8 8-10 16-10'/%3E%3Cpath d='M40 11l9 5v10l-9 5-9-5V16z' fill='%23ffb020'/%3E%3C/svg%3E">
   <title>Honeyclone</title>
-  <meta name="description" content="Open strange code in a sealed machine full of fake secrets first. If it grabs one, three witnesses write it on Gno for good.">
+  <meta name="description" content="Open strange code in a sealed machine full of fake secrets first. If it grabs one, three witnesses write it on Base for good.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;500&display=swap">
   <link rel="stylesheet" href="site.css">
@@ -18,14 +18,14 @@
       <a href="replay.html">Replay a catch</a>
       <a href="#witness">Witnesses</a>
     </nav>
-    <button class="wallet" id="connect" type="button">Connect Adena</button>
+    <button class="wallet" id="connect" type="button">Connect wallet</button>
   </header>
 
   <main id="top">
     <section class="hero">
       <div class="pitch">
         <h1>Open strange code here first.</h1>
-        <p class="lead">A sealed machine full of fake secrets runs the repo. If the code grabs one, three witnesses write it on Gno, for good.</p>
+        <p class="lead">A sealed machine full of fake secrets runs the repo. If the code grabs one, three witnesses write it on Base, for good.</p>
         <form id="lookup" autocomplete="off">
           <label for="what">Has anyone caught this code?</label>
           <div class="field">
@@ -72,14 +72,14 @@
       <ol>
         <li><b>Sealed machine</b><span>No network card. Fake keys, wallets and logins, new every time.</span></li>
         <li><b>Three witnesses</b><span>They test the same version on their own and seal their answer.</span></li>
-        <li><b>Kept on Gno</b><span>When three agree, the alert is public. Nobody can erase it.</span></li>
+        <li><b>Kept on Base</b><span>When three agree, the alert is public. Nobody can erase it.</span></li>
       </ol>
     </section>
 
     <section id="recent" class="block">
       <div class="head">
         <h2>Last alerts</h2>
-        <p class="sub" id="recentnote">From the alerts realm on Gno.</p>
+        <p class="sub" id="recentnote">From the alerts contract on Base.</p>
       </div>
       <div class="ledger" role="table" aria-label="Last alerts">
         <div class="row th" role="row"><span role="columnheader">Code</span><span role="columnheader">State</span><span role="columnheader">What it did</span><span role="columnheader">Circle</span><span role="columnheader">Decided</span></div>
@@ -95,7 +95,7 @@
       <div class="circlebox">
         <form id="addcircle" class="inline" autocomplete="off">
           <label class="sr" for="circleid">Circle id</label>
-          <input id="circleid" class="mono" placeholder="g1…:circle-name" spellcheck="false">
+          <input id="circleid" class="mono" placeholder="0x…:circle-name" spellcheck="false">
           <button type="submit" class="ghost">Add circle</button>
         </form>
         <p class="error" id="circleerror" hidden></p>
@@ -103,7 +103,7 @@
       </div>
 
       <details class="desk" id="desk">
-        <summary>I am a witness <span class="sub" id="whoami">Connect Adena to lock or open an answer.</span></summary>
+        <summary>I am a witness <span class="sub" id="whoami">Connect your wallet to lock or open an answer.</span></summary>
         <div class="deskgrid">
           <form id="join" autocomplete="off">
             <h3>Lock an answer</h3>
@@ -139,6 +139,7 @@
   <script src="config.js"></script>
   <script src="cases.js"></script>
   <script src="comb.js"></script>
+  <script src="evm.js"></script>
   <script src="site.js"></script>
   <script>
     // The honeycomb replays real catches, one after the other.

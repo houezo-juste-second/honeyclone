@@ -203,13 +203,13 @@ def scan(source, on_pass=None, private=False, quick=False, mine=None):
         info = fetch.bring(source, out, private, progress=(lambda d, n: on_pass("progress", {"done": d, "total": n})) if on_pass else None)
         if on_pass:
             on_pass("fetched", {"seconds": round(time.time() - t, 1), **info})
-        # 0. This very code already has an alert on Gno: answered at once
+        # 0. This very code already has a circle's alert (Base or Gno): answered at once
         old = lookout.known(info.get("tree"))
         if old:
             if on_pass:
                 on_pass("known", old)
             return {"verdict": "CAUGHT", "facts": old["facts"] or "none", "known": old, "suspect": [], **info, "passes": {},
-                    "why": "; ".join(info["notes"] + [f"already alerted by the circle {old['circle']} on Gno ({old['state']})"]),
+                    "why": "; ".join(info["notes"] + [f"already alerted by the circle {old['circle']} ({old['state']})"]),
                     "partial": info["missing"][:12], "seconds": round(time.time() - t, 1)}
         # 0b. A package it depends on is already known as malware (OSV.dev): answered at once
         bad = lookout.osv_project(out)
@@ -347,7 +347,7 @@ def suspects(read, runs):
 
 
 def describe(runs, opened):
-    """The facts, in the answer format of the Gno realm (a-z 0-9 . / : , - _)."""
+    """The facts, in the answer format of the alerts contract (a-z 0-9 . / : , - _)."""
     out = ["read:" + o for o in opened]
     out += ["changed:" + c for c in sorted({c for r in runs.values() for c in r.get("persisted", [])})]
     if any(r.get("spread") for r in runs.values()):
@@ -373,7 +373,7 @@ KINDS = {"read": "secrets", "changed": "persists", "spread": "spreads", "leaked"
 
 def witness_answer(verdict, facts):
     """caught:<kinds, sorted> for CAUGHT, none otherwise: the same for every
-    honest witness of the same version, so three of them can agree on Gno."""
+    honest witness of the same version, so three of them can agree on chain."""
     if verdict != "CAUGHT":
         return "none"
     kinds = {KINDS[f.split(":")[0]] for f in (facts or "").split(",") if f.split(":")[0] in KINDS}

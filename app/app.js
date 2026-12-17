@@ -138,7 +138,7 @@ function draw(s, start) {
     steps.append(step(clock(fetched.t), n ? `Code fetched, ${n} packages checked` : "Code fetched", "nothing", "done"));
     const name = s.source.split(/[/:]/).filter(Boolean).pop() || "project";
     showCode(name.replace(/\.git$/, ""), fetched.files || []);
-    if (known) steps.append(step(clock(known.t), `Already alerted on Gno (circle ${known.circle})`, "caught", "caught"));
+    if (known) steps.append(step(clock(known.t), `Already alerted (circle ${known.circle})`, "caught", "caught"));
     else if (read) steps.append(step(clock(read.t), "Code read without running it", read.suspect && read.suspect.length ? "suspect" : "nothing", read.suspect && read.suspect.length ? `${read.suspect.length} sign${read.suspect.length > 1 ? "s" : ""}` : "no sign"));
     else if (!s.done) steps.append(step("…", "Reading the code without running it", "run", "working"));
     if (scanner && !known) steps.append(step(clock(scanner.t), "Scanner (GuardDog), beside the machines", scanner.suspect.length ? "suspect" : "nothing", scanner.suspect.length ? `${scanner.suspect.length} sign${scanner.suspect.length > 1 ? "s" : ""}` : "no sign"));
@@ -208,7 +208,7 @@ function finish(s) {
     $("sharecode").textContent = `${r.tree} ${r.answer || r.facts}`;  // the stable answer witnesses seal
     $("sharetext").textContent = s.private
       ? "This project is private: the result stays on this computer. Witnesses can only confirm it if they get access to the same version."
-      : "One test is not proof. Three witnesses of a circle test the same version on their own, then the alert becomes public on Gno and nobody can erase it.";
+      : "One test is not proof. Three witnesses of a circle test the same version on their own, then the alert becomes public on Base and nobody can erase it.";
   }
   loadHistory();
 }

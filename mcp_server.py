@@ -23,7 +23,7 @@ ADVICE = {"CAUGHT": "Do not clone, install, build or open it on this computer. T
           "SUSPECT": "No theft was seen, but it does things installed code has no reason to do. Ask the person before you go on.",
           "NOT TESTED": "It could not run in the sealed machine, so nothing is said about it. Ask the person before you go on.",
           "NOTHING SEEN": "Nothing bad was seen in any pass. This is not a promise that it is safe.",
-          "NOTHING FOUND": "Light mode (no sealed machine here): no known malware, no Gno alert, no sign when reading. The code was NOT run, so this is no test of what it does."}
+          "NOTHING FOUND": "Light mode (no sealed machine here): no known malware, no circle alert, no sign when reading. The code was NOT run, so this is no test of what it does."}
 
 
 def plan(target):
